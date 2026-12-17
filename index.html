@@ -54,7 +54,6 @@
   <symbol id="arr" viewBox="0 0 16 16"><path d="M4.5 11.5l7-7M5.5 4.5h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></symbol>
   <symbol id="play" viewBox="0 0 16 16"><path d="M5 3.2v9.6L12.6 8z" fill="currentColor"/></symbol>
   <symbol id="note" viewBox="0 0 16 16"><path d="M6 12.2a2 2 0 1 1-1.4-1.9V3.4l7-1.4v8.2a2 2 0 1 1-1.4-1.9V4.2L6 5z" fill="currentColor"/></symbol>
-  <symbol id="cloud" viewBox="0 0 160 60"><path d="M10 48c0-10 9-17 19-15 1-12 15-19 26-13 6-10 22-11 29 0 9-6 22-1 23 10 10-2 19 6 18 16-1 9-9 13-17 11H24c-8 0-14-3-14-9z M44 30c4-4 10-3 12 1 2 5-3 9-7 7 M88 26c5-5 13-4 15 2 2 6-4 11-9 8 M118 38c4-3 9-1 10 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
 </svg>
 
 <!-- 0. KIRISH -->
@@ -83,7 +82,7 @@
 <!-- yuqori menyu -->
 <header class="top" id="top">
   <a class="brand" href="#cover" aria-label="ARTFOLIO"><span class="seal" aria-hidden="true">映</span><span class="brand-t">ARTFOLIO<b>.</b></span></a>
-  <nav class="nav" id="nav" aria-label="Bo'limlar"></nav>
+  <nav class="nav" id="nav" aria-label="Boʻlimlar"></nav>
   <div class="top-r">
     <div class="langs" role="group" aria-label="Til">
       <button class="lang" data-lang="uz">UZ</button><button class="lang" data-lang="en">EN</button><button class="lang" data-lang="ru">RU</button>
@@ -120,6 +119,7 @@
         <h1 class="hero-h" id="heroH"></h1>
         <p class="hero-lead" data-i="heroLead"></p>
         <div class="chips hero-tags" id="heroTags"></div>
+        <a class="btn hero-go" href="#works"><span data-i="heroGo"></span><i aria-hidden="true"><svg><use href="#arr"/></svg></i></a>
       </div>
       <figure class="reel" id="reel">
         <div class="reel-in" id="reelIn"><video id="reelV" muted playsinline preload="metadata"></video><div class="reel-wipe" id="reelWipe"></div></div>
@@ -162,8 +162,9 @@
         <h2 class="ai-title h2" id="aiTitle"></h2>
         <p class="ai-lead" data-i="aiLead"></p>
       </div>
+      <div class="ai-land" aria-hidden="true"><div class="ai-land-in" id="aiLand"></div></div>
       <div class="ai-track" id="aiTrack"></div>
-      <div class="ai-clouds" aria-hidden="true"><div class="ai-clouds-in" id="aiClouds"></div></div>
+      <div class="ai-ground" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -258,6 +259,7 @@
     <button class="pl-b" id="plX"><span class="sr" data-i="close"></span>✕</button>
   </div>
   <video id="plV" controls playsinline preload="metadata"></video>
+  <iframe id="plFrame" title="Video" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
 </div>
 <div class="toast" id="toast" role="status"></div>
 

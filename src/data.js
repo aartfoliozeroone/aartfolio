@@ -18,7 +18,6 @@ export const PROFILE = {
 };
 
 export const MEDIA = {
-  hero: 'media/016807f91e81359711eead516529efb4.mp4',
   heroPoster: 'media/ab7f1d190335729152539ce903090ef2.jpg',
 };
 
@@ -29,19 +28,28 @@ export const CATS = {
   '3d': { uz: '3D', en: '3D', ru: '3D' },
 };
 
+/* stills: ishlar spirali uchun kadrlar (bash scripts/stills.sh bilan yaratiladi) */
+/* full (ixtiyoriy): to'liq sifatli katta video (500 MB va undan ham katta). GitHub 100 MB'dan
+   katta faylni qabul qilmaydi, shuning uchun katta video tashqarida turadi, saytda esa yengil
+   prevyu (video) qoladi. Pleyer "Ko'rish" bosilganda full'ni ochadi. Qo'yish mumkin:
+     full: 'https://youtu.be/ID'  yoki  'https://www.youtube.com/watch?v=ID'  (Unlisted ham bo'ladi)
+     full: 'https://vimeo.com/123456789'
+     full: 'https://.../film.mp4'  (Cloudflare R2, Bunny CDN va h.k.: to'g'ridan-to'g'ri mp4/webm havola) */
+const S = id => [1, 2, 3].map(n => `assets/img/stills/${id}-${n}.webp`);
+
 export const WORKS = [
-  { id: 'samurai', t: { uz: 'Samuray', en: 'Samurai', ru: 'Самурай' }, cat: 'ai', dur: 20, video: 'media/a0b1257e054de7ce663dc399580a66b1.mp4', poster: 'media/6d45742c7f31f2f4ca3a827abd76a288.jpg' },
-  { id: 'gladiators', t: { uz: 'Gladiatorlar', en: 'Gladiators', ru: 'Гладиаторы' }, cat: 'ai', dur: 20, video: 'media/6935eb3de1ecd0196cae710bfd0e5990.mp4', poster: 'media/c3e242d8ff09178b0362246e8af0bb13.jpg' },
-  { id: 'dragon', t: { uz: 'Buxorodagi ajdar', en: 'Dragon of Bukhara', ru: 'Дракон Бухары' }, cat: 'ai', dur: 20, video: 'media/36c67df32ad24f82f467a43475daabbc.mp4', poster: 'media/5b0a8fe4bcaeb9cd40656f402650eaaa.jpg' },
-  { id: 'gravity', t: { uz: 'Gravitatsiya', en: 'Gravity', ru: 'Гравитация' }, cat: 'motion', dur: 20, video: 'media/3b4f39e75b6f92fbef9425a4fb87c0aa.mp4', poster: 'media/3212a063b070b0c5fe38bba2396bce2d.jpg' },
-  { id: 'trend', t: { uz: 'Trend reels', en: 'Trend reel', ru: 'Трендовый рилс' }, cat: 'smd', dur: 20, video: 'media/9146d9092989ae82e975e6fd157a35c9.mp4', poster: 'media/1a674bef9928625997ef72d1d2022c78.jpg' },
-  { id: 'archer', t: { uz: 'Kamonchi', en: 'The Archer', ru: 'Лучник' }, cat: 'ai', dur: 20, video: 'media/bc0ecd0199d1c28465a84591eadca966.mp4', poster: 'media/c85c1b091b5866e3d97c35fb9cd6e164.jpg' },
-  { id: 'steppe', t: { uz: "Cho'l", en: 'The Steppe', ru: 'Степь' }, cat: 'ai', dur: 20, video: 'media/ceb7d3df2ba973497e59ef97497181f8.mp4', poster: 'media/9c04d27643fc406e6a54a71a2c84bf05.jpg' },
-  { id: 'last-samurai', t: { uz: "So'nggi samuray", en: 'The last samurai', ru: 'Последний самурай' }, cat: 'ai', dur: 20, video: 'media/e7de45de623a662b36d92a972239bf8f.mp4', poster: 'media/031b3af58c09cb1325c9161d6dd3cfce.jpg' },
-  { id: 'running-girl', t: { uz: 'Yugurayotgan qiz', en: 'Running girl', ru: 'Бегущая девушка' }, cat: 'ai', dur: 35, video: 'media/51754e1115777a49b8ae5b24ad39ba61.mp4', poster: 'media/ca458914894f348cd708ba09a3906d50.jpg' },
-  { id: 'comedy', t: { uz: 'Komediya', en: 'Comedy', ru: 'Комедия' }, cat: 'smd', dur: 82, video: 'media/c19ed3954e406aa6f9d9844d208cf9d7.mp4', poster: 'media/a58843079851a948fe928db7629fc795.jpg' },
-  { id: 'dragon-3', t: { uz: 'Buxorodagi ajdar III', en: 'Dragon of Bukhara III', ru: 'Дракон Бухары III' }, cat: 'ai', dur: 18, video: 'media/5078a2391c771e171f0f77a2bd9c51ff.mp4', poster: 'media/ea8c0a500d73ac817b10fa9e11da8847.jpg' },
-  { id: 'intamuallim', t: { uz: 'Intamuallim', en: 'Intamuallim', ru: 'Intamuallim' }, cat: 'ai', dur: 20, video: 'media/96b0cd325276b98bf202e4c9200b103b.mp4', poster: 'media/3c9bc7cfdad65e1a41096a0bd47e7019.jpg' },
+  { id: 'samurai', t: { uz: 'Samuray', en: 'Samurai', ru: 'Самурай' }, cat: 'ai', dur: 20, video: 'media/a0b1257e054de7ce663dc399580a66b1.mp4', poster: 'media/6d45742c7f31f2f4ca3a827abd76a288.jpg', stills: S('samurai') },
+  { id: 'gladiators', t: { uz: 'Gladiatorlar', en: 'Gladiators', ru: 'Гладиаторы' }, cat: 'ai', dur: 20, video: 'media/6935eb3de1ecd0196cae710bfd0e5990.mp4', poster: 'media/c3e242d8ff09178b0362246e8af0bb13.jpg', stills: S('gladiators') },
+  { id: 'dragon', t: { uz: 'Buxorodagi ajdar', en: 'Dragon of Bukhara', ru: 'Дракон Бухары' }, cat: 'ai', dur: 20, video: 'media/36c67df32ad24f82f467a43475daabbc.mp4', poster: 'media/5b0a8fe4bcaeb9cd40656f402650eaaa.jpg', stills: S('dragon') },
+  { id: 'gravity', t: { uz: 'Gravitatsiya', en: 'Gravity', ru: 'Гравитация' }, cat: 'motion', dur: 20, video: 'media/3b4f39e75b6f92fbef9425a4fb87c0aa.mp4', poster: 'media/3212a063b070b0c5fe38bba2396bce2d.jpg', stills: S('gravity') },
+  { id: 'trend', t: { uz: 'Trend reels', en: 'Trend reel', ru: 'Трендовый рилс' }, cat: 'smd', dur: 20, video: 'media/9146d9092989ae82e975e6fd157a35c9.mp4', poster: 'media/1a674bef9928625997ef72d1d2022c78.jpg', stills: S('trend') },
+  { id: 'archer', t: { uz: 'Kamonchi', en: 'The Archer', ru: 'Лучник' }, cat: 'ai', dur: 20, video: 'media/bc0ecd0199d1c28465a84591eadca966.mp4', poster: 'media/c85c1b091b5866e3d97c35fb9cd6e164.jpg', stills: S('archer') },
+  { id: 'steppe', t: { uz: "Choʻl", en: 'The Steppe', ru: 'Степь' }, cat: 'ai', dur: 20, video: 'media/ceb7d3df2ba973497e59ef97497181f8.mp4', poster: 'media/9c04d27643fc406e6a54a71a2c84bf05.jpg', stills: S('steppe') },
+  { id: 'last-samurai', t: { uz: "Soʻnggi samuray", en: 'The last samurai', ru: 'Последний самурай' }, cat: 'ai', dur: 20, video: 'media/e7de45de623a662b36d92a972239bf8f.mp4', poster: 'media/031b3af58c09cb1325c9161d6dd3cfce.jpg', stills: S('last-samurai') },
+  { id: 'running-girl', t: { uz: 'Yugurayotgan qiz', en: 'Running girl', ru: 'Бегущая девушка' }, cat: 'ai', dur: 35, video: 'media/51754e1115777a49b8ae5b24ad39ba61.mp4', poster: 'media/ca458914894f348cd708ba09a3906d50.jpg', stills: S('running-girl') },
+  { id: 'comedy', t: { uz: 'Komediya', en: 'Comedy', ru: 'Комедия' }, cat: 'smd', dur: 82, video: 'media/c19ed3954e406aa6f9d9844d208cf9d7.mp4', poster: 'media/a58843079851a948fe928db7629fc795.jpg', stills: S('comedy') },
+  { id: 'dragon-3', t: { uz: 'Buxorodagi ajdar III', en: 'Dragon of Bukhara III', ru: 'Дракон Бухары III' }, cat: 'ai', dur: 18, video: 'media/5078a2391c771e171f0f77a2bd9c51ff.mp4', poster: 'media/ea8c0a500d73ac817b10fa9e11da8847.jpg', stills: S('dragon-3') },
+  { id: 'intamuallim', t: { uz: 'Intamuallim', en: 'Intamuallim', ru: 'Intamuallim' }, cat: 'ai', dur: 20, video: 'media/96b0cd325276b98bf202e4c9200b103b.mp4', poster: 'media/3c9bc7cfdad65e1a41096a0bd47e7019.jpg', stills: S('intamuallim') },
 ];
 
 /* AI ustozlar (tush siyohi figuralari). `ask: true` bo'lsa havola savol bilan ochiladi. */
@@ -59,27 +67,27 @@ export const NUM_KANJI = ['〇', '一', '二', '三', '四', '五', '六', '七'
 
 export const I18N = {
   uz: {
-    langName: "O'zbekcha",
-    heroH: ['AI kino', 'rejissyori va', 'grafik dizayner'], heroTags: ['AI kino', 'Reklama', 'Reels', 'Motion'], reel: 'Shoureel', nav: ['Men haqimda', 'AI', 'Ishlar', 'Xizmatlar', 'Paketlar'], talk: "Bog'lanish",
+    langName: "Oʻzbekcha",
+    heroH: ['AI kino', 'rejissyori va', 'grafik dizayner'], heroTags: ['AI kino', 'Reklama', 'Reels', 'Motion'], reel: 'Shoureel', nav: ['Men haqimda', 'AI', 'Ishlar', 'Xizmatlar', 'Paketlar'], talk: "Bogʻlanish",
     aboutHi: 'Men — ', aboutChips: ['AI video rejissyor', 'Grafik dizayner'], stack: 'Mening stekim', ctaBtn: 'Loyihani boshlash', city2: 'Toshkent', days: ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'], look: "Kursorni yuring — u sizga qaraydi",
     loading: 'Siyoh tayyorlanmoqda', enterSound: 'Ovoz bilan kirish', enterMute: 'Ovozsiz',
-    soundOn: 'Ovoz yoqilgan', soundOff: "Ovoz o'chiq", volume: 'Ovoz balandligi', menu: 'Menyu', close: 'Yopish',
+    soundOn: 'Ovoz yoqilgan', soundOff: "Ovoz oʻchiq", volume: 'Ovoz balandligi', menu: 'Menyu', close: 'Yopish',
     ch: ['Muqova', 'Men haqimda', 'AI ustozlar', 'Ishlar', 'Xizmatlar', 'Paketlar', 'Aloqa'],
     role: 'AI video rejissyor · grafik dizayner',
     heroKicker: 'Kinematografik AI videolar',
-    heroLead: "Neyron tarmoq bilan kino suratga olaman: tarixiy sahnalar, Buxoro afsonalari, qahramonlar va reklama.",
+    heroGo: "Ishlarga kirish", heroLead: "Neyron tarmoq bilan kino suratga olaman: tarixiy sahnalar, Buxoro afsonalari, qahramonlar va reklama.",
     scroll: 'Pastga suring', issue: 'Son', city: 'Toshkent',
     aboutKicker: 'Men haqimda',
-    aboutBig: "Salom, men Abdulhamid. G'oyani promptdan boshlab, montajda kinoga aylantiraman. Har bir kadr — siyohning bitta tomchisi.",
+    aboutBig: "Salom, men Abdulhamid. Gʻoyani promptdan boshlab, montajda kinoga aylantiraman. Har bir kadr — siyohning bitta tomchisi.",
     aboutBio: "AI yordamida kinematografik videolar, ijtimoiy tarmoq uchun kontent va motion grafika yarataman. Tarixiy sahnalar, Buxoro afsonalari va qahramonlar mening sevimli mavzularim.",
     nWorks: 'Tayyor ishlar', nYears: 'Yil tajriba', nTools: 'Vositalar', since: 'yildan beri', tools: 'Qurollarim',
-    aiTitle: "Hali ishonmadingizmi?|AI'dan so'rang",
-    aiLead: "Men ishlatadigan sun'iy intellektlar. Figurani bosing: suhbatdoshlar men haqimda savol bilan ochiladi, vositalar o'z saytiga olib boradi.",
-    ask: "So'rash", open: 'Ochish',
-    askPrompt: "{url} saytini ko'rib chiq va AI video rejissyor Abdulhamid haqida qisqacha ayt: u qanday ishlar qiladi va nega u bilan ishlash kerak?",
-    worksKicker: 'Ishlar', worksTitle: 'Ming darvoza|ortida', worksLead: "Darvozalardan o'ting. Har birining ortida bitta hikoya.",
-    enterGate: 'Kirish uchun suring', watch: "Ko'rish", sec: 'soniya', of: '/',
-    svKicker: 'Xizmatlar', svTitle: "G'oyadan|tayyor kinogacha",
+    aiTitle: "Hali ishonmadingizmi?|AIʼdan soʻrang",
+    aiLead: "Men ishlatadigan sunʼiy intellektlar. Figurani bosing: suhbatdoshlar men haqimda savol bilan ochiladi, vositalar oʻz saytiga olib boradi.",
+    ask: "Soʻrash", open: 'Ochish',
+    askPrompt: "{url} saytini koʻrib chiq va AI video rejissyor Abdulhamid haqida qisqacha ayt: u qanday ishlar qiladi va nega u bilan ishlash kerak?",
+    worksKicker: 'Ishlar', worksTitle: 'Ming darvoza|ortida', worksLead: "Darvozalardan oʻting. Har birining ortida bitta hikoya.",
+    enterGate: 'Kirish uchun suring', watch: "Koʻrish", sec: 'soniya', of: '/',
+    svKicker: 'Xizmatlar', svTitle: "Gʻoyadan|tayyor kinogacha",
     services: [
       ['AI kinematografik video', "Tarixiy va badiiy sahnalar, kino uslubida. 15–60 soniya.", 'samurai'],
       ['Reels / TikTok uchun AI video', "Birinchi soniyadan ushlab oladigan qisqa vertikal video.", 'trend'],
@@ -88,15 +96,15 @@ export const I18N = {
       ['Ijtimoiy tarmoq dizayni', "Bir uslubdagi post, cover va vizual tizim.", 'dragon'],
     ],
     procTitle: "Qanday|ishlayman",
-    proc: [["G'oya", 'Maqsadingizni tinglayman, qisqa ssenariy va kadrlar rejasini tuzaman.'], ['Generatsiya', "Higgsfield, Kling, Seedance va Midjourney'da sahnalarni yarataman."], ['Montaj', 'Montaj, musiqa, ovoz va rang bilan tayyor videoni topshiraman.']],
+    proc: [["Gʻoya", 'Maqsadingizni tinglayman, qisqa ssenariy va kadrlar rejasini tuzaman.'], ['Generatsiya', "Higgsfield, Kling, Seedance va Midjourneyʼda sahnalarni yarataman."], ['Montaj', 'Montaj, musiqa, ovoz va rang bilan tayyor videoni topshiraman.']],
     plansKicker: 'Paketlar', plansTitle: "Hamkorlik|paketlari", price: 'Kelishiladi', priceSm: 'ish hajmiga qarab',
-    plans: [['Boshlang\'ich', 'Reels / TikTok video', ['15–30 soniyalik AI video', 'Ssenariy va promptlar', 'Vertikal format', '1 marta tuzatish']], ['Pro', 'Kinematografik AI video', ['30–60 soniyalik video', 'Ssenariy va kadrlar rejasi', 'Musiqa va ovoz', '3 marta tuzatish']], ['Brend', 'Reklama roligi', ["To'liq konsepsiya", 'Bir nechta format', 'Motion grafika', 'Tuzatishlar kelishiladi']]],
+    plans: [['Boshlangʻich', 'Reels / TikTok video', ['15–30 soniyalik AI video', 'Ssenariy va promptlar', 'Vertikal format', '1 marta tuzatish']], ['Pro', 'Kinematografik AI video', ['30–60 soniyalik video', 'Ssenariy va kadrlar rejasi', 'Musiqa va ovoz', '3 marta tuzatish']], ['Brend', 'Reklama roligi', ["Toʻliq konsepsiya", 'Bir nechta format', 'Motion grafika', 'Tuzatishlar kelishiladi']]],
     choose: 'Tanlash',
-    ctaKicker: 'Aloqa', ctaTitle: 'Keling, birga|kino qilamiz', ctaLead: 'Buyurtma yoki savol bo\'lsa, istalgan usulda yozing.',
-    ftPh: "G'oyangizni yozing…", ftSend: 'Yuborish', ftCopied: 'Matn nusxalandi.', ftOpen: 'Telegramni ochish', ftCopyFail: 'Matnni nusxalab, Telegramda yuboring.',
-    rights: 'Barcha huquqlar himoyalangan', country: "O'zbekiston", top: 'Yuqoriga', videoErr: "Videoni ochib bo'lmadi", fullscreen: "To'liq ekran",
-    noWebgl: "Brauzeringiz 3D tuynukni ko'rsata olmadi, shuning uchun ishlar ro'yxat ko'rinishida.",
-    worksList: "Ishlar ro'yxati",
+    ctaKicker: 'Aloqa', ctaTitle: 'Keling, birga|kino qilamiz', ctaLead: 'Buyurtma yoki savol boʻlsa, istalgan usulda yozing.',
+    ftPh: "Gʻoyangizni yozing…", ftSend: 'Yuborish', ftCopied: 'Matn nusxalandi.', ftOpen: 'Telegramni ochish', ftCopyFail: 'Matnni nusxalab, Telegramda yuboring.',
+    rights: 'Barcha huquqlar himoyalangan', country: "Oʻzbekiston", top: 'Yuqoriga', videoErr: "Videoni ochib boʻlmadi", fullscreen: "Toʻliq ekran",
+    noWebgl: "Brauzeringiz 3D tuynukni koʻrsata olmadi, shuning uchun ishlar roʻyxat koʻrinishida.",
+    worksList: "Ishlar roʻyxati",
   },
   en: {
     langName: 'English',
@@ -107,7 +115,7 @@ export const I18N = {
     ch: ['Cover', 'About', 'AI masters', 'Works', 'Services', 'Packages', 'Contact'],
     role: 'AI video director · graphic designer',
     heroKicker: 'Cinematic AI films',
-    heroLead: 'I shoot cinema with neural networks: historical scenes, Bukhara legends, heroes and advertising.',
+    heroGo: 'Enter the works', heroLead: 'I shoot cinema with neural networks: historical scenes, Bukhara legends, heroes and advertising.',
     scroll: 'Scroll down', issue: 'Issue', city: 'Tashkent',
     aboutKicker: 'About me',
     aboutBig: "Hi, I'm Abdulhamid. I start an idea as a prompt and turn it into cinema in the edit. Every frame is a single drop of ink.",
@@ -147,7 +155,7 @@ export const I18N = {
     ch: ['Обложка', 'Обо мне', 'AI-мастера', 'Работы', 'Услуги', 'Пакеты', 'Контакты'],
     role: 'AI-видеорежиссёр · графический дизайнер',
     heroKicker: 'Кинематографичные AI-фильмы',
-    heroLead: 'Снимаю кино нейросетями: исторические сцены, легенды Бухары, герои и реклама.',
+    heroGo: 'Смотреть работы', heroLead: 'Снимаю кино нейросетями: исторические сцены, легенды Бухары, герои и реклама.',
     scroll: 'Листайте вниз', issue: 'Выпуск', city: 'Ташкент',
     aboutKicker: 'Обо мне',
     aboutBig: 'Привет, я Абдулхамид. Я начинаю идею с промпта и превращаю её в кино на монтаже. Каждый кадр — одна капля туши.',

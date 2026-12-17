@@ -59,12 +59,16 @@ export function createTunnel({ canvas, works, onFocus, onHover, onOpen }) {
   const posters = works.map(w => { const t = loader.load(w.poster, x => { x.colorSpace = SRGBColorSpace; x.needsUpdate = true; }); t.colorSpace = SRGBColorSpace; return t; });
   const helix = new Group(); scene.add(helix);
   {
+    // devor: har bir ishning kadrlari (stills), bo'lmasa posteri
+    const wall = works.flatMap((w, i) => (w.stills && w.stills.length ? w.stills.map(u => loader.load(u, x => { x.colorSpace = SRGBColorSpace; x.needsUpdate = true; })) : [posters[i]]));
+    wall.forEach(t => { t.colorSpace = SRGBColorSpace; });
+    const K = wall.length;
     const M = weak ? 132 : 228, R = small ? 1.75 : 2.15, dTh = 0.56, dZ = (LEN + 6) / M;
-    const per = Math.ceil(M / N);
+    const per = Math.ceil(M / K) + 1;
     const geo = new PlaneGeometry(0.92, 0.52);
-    const ims = posters.map(t => { const m = new InstancedMesh(geo, new MeshBasicMaterial({ map: t, color: new Color(0.42, 0.42, 0.42), toneMapped: false }), per); m.count = 0; helix.add(m); return m; });
+    const ims = wall.map(t => { const m = new InstancedMesh(geo, new MeshBasicMaterial({ map: t, color: new Color(0.42, 0.42, 0.42), toneMapped: false }), per); m.count = 0; helix.add(m); return m; });
     for (let j = 0; j < M; j++) {
-      const im = ims[(j * 5) % N], th = j * dTh, z = 2 - j * dZ;
+      const im = ims[(j * 7) % K], th = j * dTh, z = 2 - j * dZ;
       const r = R + Math.sin(j * 1.7) * 0.12;
       const pos = new Vector3(Math.cos(th) * r, Math.sin(th) * r, z);
       // kamera tomonga qaragan, devorga ozgina egilgan
@@ -92,7 +96,7 @@ export function createTunnel({ canvas, works, onFocus, onHover, onOpen }) {
     const mat = new MeshBasicMaterial({ map: tex, color: new Color(0.8, 0.8, 0.8), transparent: true, toneMapped: false });
     const g = new Group();
     const pic = new Mesh(cardGeo, mat); pic.position.z = 0.004; pic.userData.index = i;
-    const back = new Mesh(matGeo, new MeshBasicMaterial({ color: new Color('#ebeae3'), transparent: true }));
+    const back = new Mesh(matGeo, new MeshBasicMaterial({ color: new Color('#b9b6ad'), transparent: true }));
     const tag = new Mesh(tagGeo, new MeshBasicMaterial({ map: tagTexture(String(i + 1).padStart(2, '0')), transparent: true }));
     tag.position.set(-0.53, 0.28, 0.006);
     back.renderOrder = 1; pic.renderOrder = 2; tag.renderOrder = 3;
@@ -249,7 +253,8 @@ export function createTunnel({ canvas, works, onFocus, onHover, onOpen }) {
       c.g.scale.setScalar(s);
       const b = 0.62 + c.focus * 0.22 + c.hover * 0.16;
       c.mat.color.setRGB(b, b, b);
-      const dist = c.d - u * LEN, op = smooth(-0.15, 1.0, dist);
+      // kamera yonidan o'tishdan oldin eriydi (aks holda ekranni katta dog' qoplaydi)
+      const dist = c.d - u * LEN, op = smooth(0.45, 1.35, dist);
       c.mat.opacity = c.back.material.opacity = c.tag.material.opacity = op;
       c.g.visible = op > 0.01;
     });

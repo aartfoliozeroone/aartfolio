@@ -175,14 +175,14 @@ if (!reduce) {
 /* =====================================================================
    3. AI USTOZLAR
    ===================================================================== */
-const aiSec = $('#ai'), aiTrack = $('#aiTrack'), aiTitle = $('#aiTitle'), aiClouds = $('#aiClouds');
+const aiSec = $('#ai'), aiTrack = $('#aiTrack'), aiTitle = $('#aiTitle'), aiLand = $('#aiLand');
 function aiUrl(a) {
   const q = encodeURIComponent(T().askPrompt.replace('{url}', SITE_URL));
   return a.url(q);
 }
 function askLabel(a) {
   const n = a.name;
-  if (lang === 'uz') return a.ask ? `${n}'dan so'rash` : `${n}'ni ochish`;
+  if (lang === 'uz') return a.ask ? `${n}ʼdan soʻrash` : `${n}ʼni ochish`;
   if (lang === 'ru') return a.ask ? `Спросить ${n}` : `Открыть ${n}`;
   return a.ask ? `Ask ${n}` : `Open ${n}`;
 }
@@ -202,13 +202,12 @@ function buildAI() {
       <span class="fig-ask" aria-hidden="true"><span>${esc(askLabel(a))}</span><i><svg><use href="#arr"/></svg></i></span>
       <span class="fig-cap"><span class="seal">${KJ(i + 1)}</span>${esc(a.name)}<em>${esc(a.ask ? (lang === 'ru' ? 'чат' : lang === 'en' ? 'chat' : 'suhbat') : (lang === 'ru' ? 'инструмент' : lang === 'en' ? 'tool' : 'vosita'))}</em></span>
     </a>`;
-  }).join('') + `<div class="ai-end"><b>問</b><span>${esc(lang === 'uz' ? "Har bir javob — yangi g'oya." : lang === 'ru' ? 'Каждый ответ — новая идея.' : 'Every answer is a new idea.')}</span></div>`;
+  }).join('') + `<div class="ai-end"><b>問</b><span>${esc(lang === 'uz' ? "Har bir javob — yangi gʻoya." : lang === 'ru' ? 'Каждый ответ — новая идея.' : 'Every answer is a new idea.')}</span></div>`;
   $$('.fig', aiTrack).forEach((el, i) => {
     el.addEventListener('pointerenter', () => { sound.brush(); sound.chime(); });
     el.addEventListener('click', () => sound.bell(69 + i * 2, 0.08));
   });
   aiTitle.innerHTML = twoLine(T().aiTitle);
-  aiClouds.innerHTML = Array.from({ length: 22 }, () => '<svg aria-hidden="true"><use href="#cloud"/></svg>').join('');
   layoutAI();
 }
 let aiDist = 0;
@@ -455,28 +454,48 @@ let chObs;
    ===================================================================== */
 const player = $('#player'), plV = $('#plV');
 let lastFocus = null, ducked = false;
+/* Katta video manbai: YouTube / Vimeo havolasi bo'lsa — embed, aks holda to'g'ridan-to'g'ri fayl */
+function embedFor(url) {
+  if (!url) return null;
+  let m = url.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/);
+  if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&rel=0&modestbranding=1&playsinline=1&color=white`;
+  m = url.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/);
+  if (m) return `https://player.vimeo.com/video/${m[1]}?autoplay=1&title=0&byline=0&portrait=0&dnt=1${m[2] ? '&h=' + m[2] : ''}`;
+  return null;
+}
+const plFrame = $('#plFrame');
+let plFallback = '';
 function openPlayer(i) {
   const w = WORKS[i]; if (!w) return;
   lastFocus = document.activeElement;
   $('#plK').textContent = pad(i + 1); $('#plT').textContent = tr(w.t);
-  plV.poster = w.poster; plV.src = w.video; plV.muted = false;
+  const emb = embedFor(w.full);
+  plFrame.hidden = !emb; plV.hidden = !!emb;
+  if (emb) plFrame.src = emb;
+  else { plV.poster = w.poster; plFallback = w.full ? w.video : ''; plV.src = w.full || w.video; plV.muted = false; }
   player.hidden = false; requestAnimationFrame(() => player.classList.add('on'));
   if (lenis) lenis.stop();
   if (sound.on && sound.ctx) { ducked = true; sound.amb.gain.setTargetAtTime(0.05, sound.ctx.currentTime, 0.3); }
   sound.open();
-  plV.play().catch(() => { plV.muted = true; plV.play().catch(() => {}); });
+  if (!emb) plV.play().catch(() => { plV.muted = true; plV.play().catch(() => {}); });
   $('#plX').focus();
 }
 function closePlayer() {
   if (player.hidden) return;
   plV.pause(); plV.removeAttribute('src'); plV.load();
+  plFrame.removeAttribute('src'); plFrame.hidden = true; plFallback = '';
   player.classList.remove('on'); setTimeout(() => { player.hidden = true; }, 400);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (lenis && !menu.classList.contains('open')) lenis.start();
   if (ducked && sound.ctx) { sound.amb.gain.setTargetAtTime(0.55, sound.ctx.currentTime, 0.6); ducked = false; }
   if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
 }
-plV.addEventListener('error', () => { if (!player.hidden && plV.getAttribute('src')) toast(T().videoErr); });
+plV.addEventListener('error', () => {
+  if (player.hidden || !plV.getAttribute('src')) return;
+  // tashqi katta video ochilmasa — saytdagi prevyuga qaytamiz
+  if (plFallback) { const f = plFallback; plFallback = ''; plV.src = f; plV.play().catch(() => {}); return; }
+  toast(T().videoErr);
+});
 $('#plX').addEventListener('click', closePlayer);
 $('#plFs').addEventListener('click', () => { try { if (document.fullscreenElement) document.exitFullscreen(); else if (player.requestFullscreen) player.requestFullscreen().catch(() => plV.webkitEnterFullscreen && plV.webkitEnterFullscreen()); else if (plV.webkitEnterFullscreen) plV.webkitEnterFullscreen(); } catch (e) {} });
 addEventListener('keydown', e => {
@@ -609,7 +628,7 @@ function frame(now) {
     if (inView) {
       aiTrack.style.transform = `translate3d(${(-ap * aiDist).toFixed(1)}px,0,0)`;
       aiTitle.style.transform = `translate3d(${(-ap * Math.max(0, aiTitle.scrollWidth - vw * 0.9)).toFixed(1)}px,0,0)`;
-      aiClouds.style.transform = `translate3d(${(-ap * aiDist * 1.25 - (now * 0.006) % 190).toFixed(1)}px,0,0)`;
+      aiLand.style.transform = `translate3d(${(-Math.min(ap * aiDist * 0.32, 1500)).toFixed(1)}px,0,0)`; // uzoq tog'lar sekinroq
     }
   }
 

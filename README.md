@@ -45,15 +45,49 @@ Keyin http://localhost:8080 ni oching. GitHub Pages tayyor `assets/js/` fayllari
 
 Ranglar (`site.css` boshida): qog'oz `#ebeae3`, siyoh `#0e0e0f`, qizil (shu) `#e2412a`.
 
+Saytdagi o'zbekcha matnlarda to'g'ri belgilar ishlatiladi: `oʻ`, `gʻ` (U+02BB) va tutuq `ʼ` (U+02BC), masalan `soʻrang`, `AIʼdan`. Yangi matn qo'shganda oddiy apostrof (`'`) emas, shu belgilardan foydalaning.
+
 ## Yangi ish qo'shish
 
 `src/data.js` dagi `WORKS` ro'yxatiga qator qo'shing:
 
 ```js
-{ id: 'yangi', t: { uz: 'Nomi', en: 'Title', ru: 'Название' }, cat: 'ai', dur: 20, video: 'media/fayl.mp4', poster: 'media/fayl.jpg' },
+{ id: 'yangi', t: { uz: 'Nomi', en: 'Title', ru: 'Название' }, cat: 'ai', dur: 20, video: 'media/fayl.mp4', poster: 'media/fayl.jpg', stills: S('yangi') },
 ```
 
-`cat`: `ai`, `motion` yoki `smd`. Keyin `npm run build`.
+`cat`: `ai`, `motion` yoki `smd`. Keyin spiral uchun kadrlarni oling va saytni yig'ing:
+
+```bash
+bash scripts/stills.sh
+```
+
+```bash
+npm run build
+```
+
+Saytdagi `video` yengil prevyu bo'lishi kerak (720p, 2–8 MB). Uni shunday siqish mumkin:
+
+```bash
+ffmpeg -i asl.mp4 -c:v libx264 -preset slow -crf 25 -maxrate 1800k -bufsize 3600k -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart media/yangi.mp4
+```
+
+## Katta video (500 MB va undan katta)
+
+GitHub bitta faylni 100 MB'dan katta qabul qilmaydi, shuning uchun to'liq sifatli video tashqarida turadi. Saytda yengil prevyu qoladi, "Ko'rish" bosilganda esa pleyer katta videoni ochadi. Ishga `full` maydonini qo'shing:
+
+```js
+{ id: 'yangi', ..., video: 'media/yangi.mp4', poster: 'media/yangi.jpg', stills: S('yangi'), full: 'https://youtu.be/VIDEO_ID' },
+```
+
+`full` uchun uch xil havola ishlaydi:
+
+| Qayerga yuklash | `full` misoli | Izoh |
+| --- | --- | --- |
+| YouTube (Unlisted) | `https://youtu.be/ID` yoki `https://www.youtube.com/watch?v=ID` | Bepul, hajm cheklovi amalda yo'q, internet tezligiga qarab sifat o'zi moslashadi. Eng oson yo'l. |
+| Vimeo | `https://vimeo.com/123456789` | Reklamasiz, toza pleyer. Bepul tarifda hajm cheklangan. |
+| Cloudflare R2, Bunny CDN va h.k. | `https://.../film.mp4` | Brendsiz, sayt pleyerida ochiladi. Faylni `-movflags +faststart` bilan saqlang. |
+
+Agar tashqi fayl ochilmasa, pleyer avtomatik ravishda saytdagi prevyu videoga qaytadi.
 
 ## Rasmlar va litsenziyalar
 
