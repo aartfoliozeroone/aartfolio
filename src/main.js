@@ -63,13 +63,23 @@ sndVol.addEventListener('change', () => sound.tick());
 snd.addEventListener('click', e => { if (!fine) snd.classList.toggle('expand', !!e.target.closest('.snd-btn') ? snd.classList.contains('expand') : true); });
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && !e.metaKey && !e.ctrlKey) sndBtn.click(); });
 document.addEventListener('visibilitychange', () => sound.suspend(document.hidden));
+// brauzer birinchi bosishgacha ovozga ruxsat bermaydi: o'chirib qo'yilmagan bo'lsa, o'shanda yoqiladi
+if (store.get('af8-snd') !== '0') {
+  const EV = ['pointerup', 'keydown'];
+  const wake = e => {
+    if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Tab|Escape|m)$/i.test(e.key))) return;
+    EV.forEach(n => removeEventListener(n, wake, true));
+    if (!sound.on && !(e.target.closest && e.target.closest('#snd'))) sound.setOn(true);
+  };
+  EV.forEach(n => addEventListener(n, wake, true));
+}
 // interfeys effektlari
 document.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse') return;
   const el = e.target.closest('a,button,.fig,.fold,[role=button]');
   if (el && !el.contains(e.relatedTarget) && !el.matches(BRUSH_SEL)) sound.hover();
 });
-document.addEventListener('click', e => { if (e.target.closest('a,button') && !e.target.closest('#sndBtn,.ld-btn,.fig')) sound.click(); });
+document.addEventListener('click', e => { if (e.target.closest('a,button') && !e.target.closest('#sndBtn,.fig')) sound.click(); });
 
 /* ---------------- toast ---------------- */
 let toastT;
@@ -80,7 +90,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
    ===================================================================== */
 const loader = $('#loader');
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let loadReady = false, ldReady = false, ldShown = 0, sam = null, samDead = false, entered = false;
+let loadReady = false, ldShown = 0, sam = null, samDead = false, entered = false;
 function loadingDone() { loadReady = true; }
 Promise.all([
   document.fonts ? document.fonts.ready : Promise.resolve(),
@@ -90,34 +100,35 @@ setTimeout(loadingDone, 6000);
 // video 16:9; telefonda samuray kattaroq turadi, yon tomoni ekrandan chiqadi
 const samLayout = (w, h) => { const vh = w > h ? Math.max(h, w * 9 / 16) : Math.min(h * 0.66, w * 1.5), vw = vh * 16 / 9; return [(w - vw) / 2, w > h ? (h - vh) / 2 : h * 0.46 - vh / 2, vw, vh]; };
 createSamurai($('#ldCv'), { video: innerWidth < 700 ? 'media/samurai-s.mp4' : 'media/samurai.mp4', crop: innerWidth < 700 ? SAM_CROP_S : null, still: 'assets/img/samurai-still.webp', marks: SAM_MARKS, tip: SAM_TIP, layout: samLayout, calm: RM })
-  .then(k => { sam = k; loader.classList.add('gl'); addEventListener('resize', () => sam.resize()); })
+  .then(k => {
+    sam = k; loader.classList.add('gl');
+    if (!RM) k.run({ ready: () => loadReady, onCut: () => sound.slash(), onOpen: () => { sound.tear(); enterSite(); }, onDone: loaderGone });
+    addEventListener('resize', () => sam.resize()); })
   .catch(e => { console.warn('samurai', e); samDead = true; loader.classList.add('nogl'); });
 setTimeout(() => { if (!sam) { samDead = true; loader.classList.add('nogl'); } }, 7000);
+function enterSite() {
+  if (entered) return; entered = true;
+  document.body.classList.remove('is-loading'); document.body.classList.add('entered'); pandaT = 0; if (lenis) lenis.start();
+}
+const loaderGone = () => loader.classList.add('gone');
+// harakat kamaytirilgan yoki WebGL yo'q: oddiy ochilish
+function plainEnter() { loader.style.transition = 'opacity .9s'; loader.style.opacity = '0'; setTimeout(enterSite, 120); setTimeout(loaderGone, 1000); }
 (function loadTick(now) {
   now = now || performance.now();
   if (loader.classList.contains('gone')) return;
-  const target = samDead ? (loadReady ? 100 : 80) : (sam ? sam.come * 100 : 0) * (loadReady ? 1 : 0.9);
-  ldShown = Math.max(ldShown, Math.min(target, ldShown + 4));
-  if (!ldReady) $('#ldCount').textContent = Math.round(ldShown) + '%';
-  if (sam) sam.render(now);
-  if (!ldReady && loadReady && (samDead || (sam && sam.landed))) { ldReady = true; loader.classList.add('ready'); }
+  if (sam && sam.mode !== 'wait') ldShown = 100;
+  else ldShown = Math.min((samDead || !sam ? (loadReady ? 1 : 0.6) : sam.got) * 100, ldShown + 5);
+  $('#ldCount').textContent = Math.round(ldShown) + '%';
+  if (sam) { sam.render(now); if (sam.mode !== 'wait') loader.classList.add('ready'); }
+  if (!loader.dataset.plain && loadReady && (samDead || (RM && sam && sam.mode === 'still'))) { loader.dataset.plain = '1'; loader.classList.add('ready'); setTimeout(plainEnter, 900); }
   requestAnimationFrame(loadTick);
 })();
-function enterSite() { document.body.classList.remove('is-loading'); document.body.classList.add('entered'); pandaT = 0; if (lenis) lenis.start(); }
-const loaderGone = () => { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); };
-loader.addEventListener('click', e => {
-  const b = e.target.closest('[data-enter]'); if (!b || entered) return;
-  entered = true;
-  const withSound = b.dataset.enter === 'sound';
-  if (withSound) { sound.setOn(true); store.set('af8-snd', '1'); } else { store.set('af8-snd', '0'); paintSound(); }
-  loader.classList.add('open');
-  if (sam && !RM) sam.slash({ onCut: () => sound.slash(), onOpen: () => { sound.tear(); enterSite(); }, onDone: loaderGone });
-  else {
-    sound.slide(); loader.style.transition = 'opacity .9s'; loader.style.opacity = '0';
-    setTimeout(enterSite, 120); setTimeout(loaderGone, 1000);
-  }
-});
-// fokus loader ichida
+// kutgisi kelmagan odam bosadi, aylantiradi yoki tugma bosadi: samuray darrov kesadi
+const skipIntro = e => { if (entered || !sam || RM || (e.type === 'wheel' && Math.abs(e.deltaY) < 12)) return; sam.skip(); };
+['pointerdown', 'wheel', 'touchmove'].forEach(n => loader.addEventListener(n, skipIntro, { passive: true }));
+addEventListener('keydown', e => { if (['Enter', ' ', 'Escape', 'ArrowDown', 'PageDown'].includes(e.key)) skipIntro(e); });
+
+
 
 
 /* =====================================================================
@@ -243,7 +254,7 @@ async function loadTunnel() {
     if (!mod.webglOK()) throw new Error('webgl');
     tunnel = mod.createTunnel({
       canvas: $('#tunnel'), works: WORKS,
-      onFocus: i => setHud(i), onHover: i => { setCursorLabel(i >= 0 ? T().watch : ''); if (i >= 0) sound.hover(); }, onOpen: i => openPlayer(i),
+      onFocus: i => setHud(i), onHover: i => { $('#tunnel').style.cursor = i >= 0 ? 'pointer' : ''; if (i >= 0) sound.hover(); }, onOpen: i => openPlayer(i),
       onDiveReady: () => works.classList.add('gl-ready'),
     });
     tunnel.jump(worksP, diveP);
@@ -308,9 +319,9 @@ folds.addEventListener('click', e => {
 function renderPlans() {
   const t = T(), tg = 'https://t.me/' + PROFILE.telegram;
   $('#planGrid').innerHTML = t.plans.map(([lab, title, list], i) => `
-    <article class="plan rv${i === 1 ? ' feat' : ''}"><i aria-hidden="true"></i>
-      <span class="plan-lab">${esc(lab)}</span>
-      <h3 class="plan-t">${tx(title)}</h3>
+    <article class="plan rv${i === 1 ? ' feat' : ''}">
+      <div class="plan-img"><img src="assets/img/plan-${i + 1}.webp" alt="" loading="lazy" width="960" height="540"></div>
+      <div class="plan-hd"><span class="plan-lab">${esc(lab)}</span><h3 class="plan-t">${tx(title)}</h3></div>
       <ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="plan-pr"><b>${esc(t.price)}</b>${esc(t.priceSm)}</p>
       <a class="btn${i === 1 ? ' light' : ''}" href="${tg}" target="_blank" rel="noopener"><span>${esc(t.choose)}</span></a>
@@ -416,62 +427,9 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!player.hidden) closePlayer(); else if (menu.classList.contains('open')) toggleMenu(false); }
 });
 
-/* =====================================================================
-   KURSOR VA SIYOH IZI
-   ===================================================================== */
-const cursor = $('#cursor'), curLabel = $('#curLabel'), curBrush = $('#curBrush');
-const mouse = { x: innerWidth / 2, y: innerHeight / 2, nx: 0, ny: 0, snx: 0, sny: 0, px: 0, py: 0, rot: 0, moved: false };
-let labelOverride = '', hoverEl = null;
-function setCursorLabel(t) { labelOverride = t; refreshCursor(); }
-function refreshCursor() {
-  curLabel.textContent = labelOverride;
-  cursor.classList.toggle('has-label', !!labelOverride);
-  cursor.classList.toggle('is-link', !labelOverride && !!hoverEl);
-}
-/* siyoh izi: tez harakatda ingichka, sekinda qalin; yarim soniyada quriydi */
-const trail = $('#trail'), tc = trail.getContext('2d');
-let tpts = [], tDirty = false, tDpr = 1;
-function sizeTrail() { tDpr = Math.min(devicePixelRatio || 1, 2); trail.width = innerWidth * tDpr; trail.height = innerHeight * tDpr; }
-function drawTrail(now) {
-  const LIFE = 520;
-  while (tpts.length && now - tpts[0].t > LIFE) tpts.shift();
-  if (tpts.length < 2) { if (tDirty) { tc.clearRect(0, 0, trail.width, trail.height); tDirty = false; } return; }
-  tDirty = true;
-  tc.setTransform(tDpr, 0, 0, tDpr, 0, 0); tc.clearRect(0, 0, innerWidth, innerHeight);
-  tc.fillStyle = darkState ? '#dfe9e2' : '#13211b';
-  const L = [], R = [], n = tpts.length;
-  for (let i = 0; i < n; i++) {
-    const p = tpts[i], a = tpts[Math.max(0, i - 1)], b = tpts[Math.min(n - 1, i + 1)];
-    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-    const age = 1 - (now - p.t) / LIFE, w = clamp(7.5 - p.v * 1.9, 1.6, 7) * age * age * 0.5;
-    L.push([p.x - dy / d * w, p.y + dx / d * w]); R.push([p.x + dy / d * w, p.y - dx / d * w]);
-  }
-  tc.beginPath(); tc.moveTo(L[0][0], L[0][1]);
-  for (let i = 1; i < n; i++) tc.lineTo(L[i][0], L[i][1]);
-  for (let i = n - 1; i >= 0; i--) tc.lineTo(R[i][0], R[i][1]);
-  tc.closePath(); tc.globalAlpha = 0.85; tc.fill();
-}
-if (fine && !reduce) {
-  document.documentElement.classList.add('has-cursor');
-  sizeTrail(); addEventListener('resize', sizeTrail);
-  addEventListener('pointermove', e => {
-    const now = performance.now(), l = tpts[tpts.length - 1];
-    if (l && now - l.t > 110) { tpts = []; } // to'xtab qolgan kursor: eski nuqtadan chiziq tortilmaydi
-    const d = l ? Math.hypot(e.clientX - l.x, e.clientY - l.y) : 0;
-    if (!l || d > 2.5) tpts.push({ x: e.clientX, y: e.clientY, t: now, v: l ? lerp(l.v, d / Math.max(4, now - l.t), 0.4) : 0 });
-    if (tpts.length > 90) tpts.shift();
-    if (!mouse.moved) { mouse.moved = true; mouse.px = e.clientX; cursor.classList.add('live'); }
-    mouse.x = e.clientX; mouse.y = e.clientY;
-    mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1;
-  }, { passive: true });
-  document.addEventListener('pointerover', e => { hoverEl = e.target.closest('a,button,label,input'); refreshCursor(); });
-  document.addEventListener('pointerdown', () => cursor.classList.add('is-down'));
-  document.addEventListener('pointerup', () => cursor.classList.remove('is-down'));
-  document.documentElement.addEventListener('pointerleave', () => { cursor.style.opacity = 0; });
-  document.documentElement.addEventListener('pointerenter', () => { cursor.style.opacity = ''; });
-} else {
-  addEventListener('pointermove', e => { mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1; }, { passive: true });
-}
+// sichqoncha o'rni (-1..1): sahnalar shunga qarab yengil suriladi
+const mouse = { nx: 0, ny: 0, snx: 0, sny: 0 };
+addEventListener('pointermove', e => { mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1; }, { passive: true });
 
 /* =====================================================================
    PASTDAGI SIYOH O'RAMI: chapdan o'ngga chiziladi, so'ng jonlanadi
@@ -549,18 +507,10 @@ function frame(now) {
   const y = scrollTop(), vh = innerHeight, vw = innerWidth;
   mouse.snx = lerp(mouse.snx, mouse.nx, 1 - Math.pow(0.02, dt)); mouse.sny = lerp(mouse.sny, mouse.ny, 1 - Math.pow(0.02, dt));
 
-  // kursor
-  if (fine && !reduce) {
-    const vx = mouse.x - mouse.px; mouse.px = mouse.x;
-    mouse.rot = lerp(mouse.rot, clamp(vx * 1.1, -26, 26), 1 - Math.pow(0.002, dt));
-    cursor.style.transform = `translate3d(${mouse.x}px,${mouse.y}px,0)`;
-    curBrush.style.rotate = mouse.rot.toFixed(2) + 'deg';
-    drawTrail(now);
-  }
   // skroll ovozi va menyuni yashirish
   const dy = y - lastY; lastY = y;
   sound.scroll(Math.min(1, Math.abs(dy) / Math.max(1, dt * 1000) / 3.2));
-  if (Math.abs(dy) > 1.5 && !scr.classList.contains('open')) topBar.classList.toggle('hide', dy > 0 && y > vh * 0.4 && !menu.classList.contains('open'));
+  if (Math.abs(dy) > 1.5) topBar.classList.toggle('hide', dy > 0 && y > vh * 0.4 && !menu.classList.contains('open'));
 
   // 1. bosh sahifa: "Men haqimda" paneli ustidan chiqadi
   const ab = geo.about;
@@ -649,18 +599,9 @@ function frame(now) {
 /* =====================================================================
    HAVOLALAR, TIL
    ===================================================================== */
-const scr = $('#scr'), scrCur = $('#scrCur');
-function openScroll(on) {
-  if (scr.classList.contains('open') === on) return;
-  scr.classList.toggle('open', on); scrCur.setAttribute('aria-expanded', on);
-  sound.paper(on);
-}
-addEventListener('keydown', e => { if (e.key === 'Escape' && scr.classList.contains('open')) { openScroll(false); scrCur.focus(); } });
 document.addEventListener('click', e => {
-  if (e.target.closest('#scrCur')) { openScroll(!scr.classList.contains('open')); return; }
   const lb = e.target.closest('[data-lang]');
-  if (lb) { openScroll(false); const l = lb.dataset.lang; if (l !== lang) setTimeout(() => { lang = l; store.set('af8-lang', l); applyLang(); }, reduce ? 0 : 480); return; }
-  if (!e.target.closest('#scr')) openScroll(false);
+  if (lb) { if (lb.dataset.lang !== lang) { lang = lb.dataset.lang; store.set('af8-lang', lang); applyLang(); } return; }
   const a = e.target.closest('a[href^="#"]');
   if (a) {
     const id = a.getAttribute('href').slice(1), el = id && document.getElementById(id);
@@ -675,7 +616,7 @@ document.addEventListener('click', e => {
 function applyLang() {
   document.documentElement.lang = lang;
   $$('[data-i]').forEach(el => { const v = T()[el.dataset.i]; if (typeof v === 'string') el.textContent = v; });
-  $$('[data-lang]').forEach(b => { b.hidden = b.dataset.lang === lang; if (b.hidden) scrCur.textContent = b.textContent; });
+  $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   sndVol.setAttribute('aria-label', T().volume);
   $$('[data-h]').forEach(el => { el.innerHTML = twoLine(T()[el.dataset.h]); });
   renderAbout(); buildAI(); renderServices(); renderPlans(); renderContact(); renderMenu();

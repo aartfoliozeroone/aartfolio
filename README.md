@@ -6,15 +6,15 @@ Sayt: https://aartfoliozeroone.github.io/aartfolio/
 
 ## Bo'limlar
 
-1. **Kirish (loader)**: siyoh samuray uzoqdan uchib keladi, katana o'ynatadi. "Ovoz bilan" yoki "Ovozsiz" bosilganda zarba beradi va sahifa katana uchi o'tgan chiziqdan kesilib ochiladi.
+1. **Kirish (loader)**: siyoh samuray uzoqdan uchib keladi, katana o'ynatadi, zarba beradi va sahifa katana uchi o'tgan chiziqdan o'zi kesilib ochiladi. Bosilsa yoki aylantirilsa darrov kesadi.
 2. **Bosh sahifa**: mo'yqalamda chizilib chiqadigan siyoh panda; tosh ustida bambuk yeydi, ko'zi va boshi kursorga (telefonda barmoqqa) ergashadi.
 3. **Men haqimda**: portret videosi (chapga va o'ngga qaraydi, yengil tabassum), matn so'zma-so'z ochiladi.
 4. **AI'dan so'rang**: siyoh bilan chizilgan figuralar, boshlari AI logolari. Hover qilinganda logo o'z rangiga kiradi, bosilganda o'sha AI ochiladi.
 5. **Ishlar**: oy-darvoza (daraxtlar shamolda qimirlaydi) → yo'lak bo'ylab parvoz va bitta to'liq aylanish → eshikdagi yashil girdob → spiral ichida ishlar (Three.js).
-6. **Xizmatlar**: skroll bilan ochiladigan yig'ma parda. **Qanday ishlayman**: 想 生 剪. **Paketlar**: bambuk taxtachalar.
+6. **Xizmatlar**: skroll bilan ochiladigan yig'ma parda. **Qanday ishlayman**: 想 生 剪. **Paketlar**: bir xil bo'yli uchta karta, har birida shu turdagi ishdan kadr (`assets/img/plan-1..3.webp`).
 7. **Aloqa**: pastda chapdan o'ngga chiziladigan va keyin jonlanadigan siyoh surati.
 
-Tillar: o'zbek, ingliz, rus (`?lang=en`). Ovoz Web Audio'da generatsiya qilinadi (fayl yuklanmaydi), balandligini slayder bilan o'zgartirish mumkin.
+Tillar: o'zbek, ingliz, rus (`?lang=en`). Ovoz Web Audio'da generatsiya qilinadi (fayl yuklanmaydi), balandligini slayder bilan o'zgartirish mumkin. Brauzer birinchi bosishgacha ovozga ruxsat bermaydi, shuning uchun ovoz birinchi bosishda yoqiladi; menyudagi karnay tugmasi o'chirib-yoqadi va tanlov eslab qolinadi.
 
 ## Ishga tushirish
 

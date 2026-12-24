@@ -257,7 +257,6 @@ export class Sound {
   }
   chapter(i) { if (!this.throttle('chapter', 900)) return; this.koto(SCALE[i % 7], 0.2, 0); setTimeout(() => this.koto(SCALE[(i % 7) + 2], 0.13, 0.2), 130); }
   fold() { if (!this.throttle('fold', 180)) return; this.noiseHit({ f0: 900, f1: 380, q: 1.6, dur: 0.32, vol: 0.13, attack: 0.02, verb: 0.2 }); this.tone(190, 120, 0.12, 0.12, 'triangle'); }
-  paper(open = true) { this.noiseHit({ f0: open ? 1400 : 2600, f1: open ? 3000 : 1200, q: 0.8, dur: 0.6, vol: 0.09, attack: 0.05, verb: 0.12 }); setTimeout(() => this.tone(240, 150, 0.09, 0.14, 'triangle'), open ? 560 : 480); }
   slide() { this.noiseHit({ f0: 500, f1: 260, q: 2.5, dur: 0.75, vol: 0.12, attack: 0.05, verb: 0.15 }); this.noiseHit({ f0: 3000, f1: 1800, q: 3, dur: 0.6, vol: 0.03, attack: 0.05, verb: 0 }); }
 }
 

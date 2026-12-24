@@ -68,7 +68,6 @@ export const I18N = {
   uz: {
     name: 'Abdulhamid', heroRole: 'AI kino va dizayn', heroLead: "Kino, reklama va reels qilaman. Gʻoya sizdan, qolgani mendan.", heroGo: "Ishlarni koʻrish",
     nav: ['Men haqimda', 'AI', 'Ishlar', 'Xizmatlar', 'Paketlar'], talk: 'Yozish',
-    enterSound: 'Ovoz bilan kirish', enterMute: 'Ovozsiz',
     soundOn: "Ovozni oʻchirish", soundOff: 'Ovozni yoqish', volume: 'Ovoz balandligi', menu: 'Menyu', close: 'Yopish',
     ch: ['Bosh sahifa', 'Men haqimda', 'AI', 'Ishlar', 'Xizmatlar', 'Paketlar', 'Aloqa'],
     aboutT: 'Men haqimda',
@@ -100,7 +99,6 @@ export const I18N = {
   en: {
     name: 'Abdulhamid', heroRole: 'AI film and design', heroLead: 'I make films, ads and reels. You bring the idea, I do the rest.', heroGo: 'See the work',
     nav: ['About', 'AI', 'Work', 'Services', 'Packages'], talk: 'Write to me',
-    enterSound: 'Enter with sound', enterMute: 'No sound',
     soundOn: 'Turn sound off', soundOff: 'Turn sound on', volume: 'Volume', menu: 'Menu', close: 'Close',
     ch: ['Home', 'About', 'AI', 'Work', 'Services', 'Packages', 'Contact'],
     aboutT: 'About me',
@@ -132,7 +130,6 @@ export const I18N = {
   ru: {
     name: 'Абдулхамид', heroRole: 'AI-кино и дизайн', heroLead: 'Делаю кино, рекламу и рилсы. С вас идея, остальное на мне.', heroGo: 'Смотреть работы',
     nav: ['Обо мне', 'AI', 'Работы', 'Услуги', 'Пакеты'], talk: 'Написать',
-    enterSound: 'Войти со звуком', enterMute: 'Без звука',
     soundOn: 'Выключить звук', soundOff: 'Включить звук', volume: 'Громкость', menu: 'Меню', close: 'Закрыть',
     ch: ['Главная', 'Обо мне', 'AI', 'Работы', 'Услуги', 'Пакеты', 'Контакты'],
     aboutT: 'Обо мне',
