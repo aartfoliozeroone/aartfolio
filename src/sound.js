@@ -125,6 +125,12 @@ export class Sound {
     const wl = c.createOscillator(); wl.frequency.value = 0.031;
     const wg = c.createGain(); wg.gain.value = 0.05; wl.connect(wg).connect(this.wind.gain); wl.start();
     ns.connect(bp).connect(this.wind).connect(this.amb); ns.start();
+
+    // skroll: qog'oz ustida yurgan mo'yqalam shitirlashi (balandligi tezlikka bog'liq)
+    const ss = c.createBufferSource(); ss.buffer = this.noise; ss.loop = true;
+    this.scrBP = c.createBiquadFilter(); this.scrBP.type = 'bandpass'; this.scrBP.frequency.value = 1500; this.scrBP.Q.value = 0.8;
+    this.scrG = c.createGain(); this.scrG.gain.value = 0;
+    ss.connect(this.scrBP).connect(this.scrG).connect(this.sfx); this.scrG.connect(this.verbIn); ss.start(0, 1.3);
   }
 
   /* ---------- boshqaruv ---------- */
@@ -240,6 +246,17 @@ export class Sound {
   chime() { if (!this.throttle('chime', 250)) return; this.bell(81 + [0, 3, 5][(Math.random() * 3) | 0], 0.035); }
   open() { this.bell(62, 0.11); this.whoosh(true); }
   gate() { this.bell(50, 0.16); this.noiseHit({ f0: 160, f1: 900, q: 0.8, dur: 2.2, vol: 0.18, attack: 0.9, verb: 0.6 }); }
+  slash() { this.noiseHit({ type: 'highpass', f0: 7500, f1: 1600, q: 0.7, dur: 0.34, vol: 0.24, attack: 0.012, verb: 0.35 }); this.tone(3350, 3290, 1.1, 0.026); this.tone(5020, 4980, 0.7, 0.012); }
+  tear() { this.noiseHit({ f0: 700, f1: 2600, q: 0.9, dur: 0.55, vol: 0.09, attack: 0.03, verb: 0.12 }); this.noiseHit({ type: 'lowpass', f0: 400, f1: 90, q: 0.6, dur: 0.6, vol: 0.12, attack: 0.02, verb: 0.2 }); }
+  scroll(v) {
+    if (!this.on || !this.scrG) return;
+    if (v < 0.004 && !this._scr) return; this._scr = v >= 0.004;
+    const t = this.ctx.currentTime, deep = this.mood === 'tunnel';
+    this.scrG.gain.setTargetAtTime(Math.pow(v, 0.8) * (deep ? 0.34 : 0.2), t, v ? 0.05 : 0.14);
+    this.scrBP.frequency.setTargetAtTime((deep ? 260 : 1100) + v * (deep ? 900 : 2100), t, 0.08);
+  }
+  chapter(i) { if (!this.throttle('chapter', 900)) return; this.koto(SCALE[i % 7], 0.2, 0); setTimeout(() => this.koto(SCALE[(i % 7) + 2], 0.13, 0.2), 130); }
+  fold() { if (!this.throttle('fold', 180)) return; this.noiseHit({ f0: 900, f1: 380, q: 1.6, dur: 0.32, vol: 0.13, attack: 0.02, verb: 0.2 }); this.tone(190, 120, 0.12, 0.12, 'triangle'); }
   slide() { this.noiseHit({ f0: 500, f1: 260, q: 2.5, dur: 0.75, vol: 0.12, attack: 0.05, verb: 0.15 }); this.noiseHit({ f0: 3000, f1: 1800, q: 3, dur: 0.6, vol: 0.03, attack: 0.05, verb: 0 }); }
 }
 

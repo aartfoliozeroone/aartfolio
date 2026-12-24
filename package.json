@@ -1,8 +1,8 @@
 {
   "name": "aartfolio",
   "private": true,
-  "version": "9.0.0",
-  "description": "ARTFOLIO \u2014 Abdulhamid portfolio (sumi & shu edition)",
+  "version": "10.0.0",
+  "description": "ARTFOLIO \u2014 Abdulhamid portfolio (bambuk va siyoh)",
   "scripts": {
     "build": "rm -rf assets/js && esbuild src/main.js --bundle --splitting --format=esm --minify --target=es2020 --outdir=assets/js --chunk-names=[name]-[hash] --legal-comments=none",
     "watch": "npm run build -- --watch"

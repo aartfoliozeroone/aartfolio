@@ -1,24 +1,27 @@
 /* =====================================================================
-   ARTFOLIO v9 · sumi va shu — asosiy skript
+   ARTFOLIO v10 · bambuk va siyoh — asosiy skript
    ===================================================================== */
 import Lenis from 'lenis';
 import { sound } from './sound.js';
-import { createLook } from './look.js';
-import { PROFILE, MEDIA, CATS, WORKS, AIS, I18N, NUM_KANJI, SITE_URL } from './data.js';
+import { createInk } from './inkreveal.js';
+import { createSamurai } from './samurai.js';
+import { SAM_MARKS, SAM_TIP, SAM_CROP_S } from './samurai-path.js';
+import { initBrushFx, BRUSH_SEL } from './brushfx.js';
+import { PROFILE, WORKS, AIS, I18N, SITE_URL } from './data.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const pad = n => String(n).padStart(2, '0');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-const KJ = i => NUM_KANJI[i] || String(i);
-const SV_K = ['映', '縦', '広', '動', '図'], PROC_K = ['案', '生', '編'], PLAN_K = ['初', '匠', '商'];
-const twoLine = s => { const [a, b] = String(s || '').split('|'); return b == null ? esc(a) : `<span class="l1">${esc(a)}</span><span class="l2">${esc(b)}</span>`; };
+// gʻ, oʻ: katta sarlavhada belgi harfga yaqin tursin
+const tx = s => esc(s).replace(/ʻ/g, '<span class="ap">ʻ</span>');
+const PROC_K = ['想', '生', '剪'];
+const twoLine = s => { const [a, b] = String(s || '').split('|'); return b == null ? tx(a) : `<span class="l1">${tx(a)}</span><span class="l2">${tx(b)}</span>`; };
 
 /* ---------------- til ---------------- */
 const LANGS = ['uz', 'en', 'ru'];
@@ -45,9 +48,9 @@ const snd = $('#snd'), sndBtn = $('#sndBtn'), sndVol = $('#sndVol');
 function paintSound() {
   snd.classList.toggle('is-on', sound.on);
   sndBtn.setAttribute('aria-pressed', sound.on);
-  $('#sndT').textContent = sound.on ? T().soundOn : T().soundOff;
+  sndBtn.setAttribute('aria-label', sound.on ? T().soundOn : T().soundOff);
   const v = Math.round(sound.volume * 100);
-  sndVol.value = v; sndVol.style.setProperty('--v', v + '%'); $('#sndPct').textContent = v;
+  sndVol.value = v; sndVol.style.setProperty('--v', v + '%');
   sndVol.setAttribute('aria-valuetext', v + '%');
 }
 sound.listeners.add(paintSound);
@@ -60,13 +63,23 @@ sndVol.addEventListener('change', () => sound.tick());
 snd.addEventListener('click', e => { if (!fine) snd.classList.toggle('expand', !!e.target.closest('.snd-btn') ? snd.classList.contains('expand') : true); });
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && !e.metaKey && !e.ctrlKey) sndBtn.click(); });
 document.addEventListener('visibilitychange', () => sound.suspend(document.hidden));
+// brauzer birinchi bosishgacha ovozga ruxsat bermaydi: o'chirib qo'yilmagan bo'lsa, o'shanda yoqiladi
+if (store.get('af8-snd') !== '0') {
+  const EV = ['pointerup', 'keydown'];
+  const wake = e => {
+    if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Tab|Escape|m)$/i.test(e.key))) return;
+    EV.forEach(n => removeEventListener(n, wake, true));
+    if (!sound.on && !(e.target.closest && e.target.closest('#snd'))) sound.setOn(true);
+  };
+  EV.forEach(n => addEventListener(n, wake, true));
+}
 // interfeys effektlari
 document.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse') return;
-  const el = e.target.closest('a,button,.fig,[role=button]');
-  if (el && !el.contains(e.relatedTarget)) sound.hover();
+  const el = e.target.closest('a,button,.fig,.fold,.plan,.step,[role=button]');
+  if (el && !el.contains(e.relatedTarget) && !el.matches(BRUSH_SEL)) sound.hover();
 });
-document.addEventListener('click', e => { if (e.target.closest('a,button') && !e.target.closest('#sndBtn,.ld-btn,.fig')) sound.click(); });
+document.addEventListener('click', e => { if (e.target.closest('a,button') && !e.target.closest('#sndBtn,.fig')) sound.click(); });
 
 /* ---------------- toast ---------------- */
 let toastT;
@@ -76,106 +89,103 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
    0. KIRISH
    ===================================================================== */
 const loader = $('#loader');
-let loadP = 0, loadReady = false;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let loadReady = false, ldShown = 0, sam = null, samDead = false, entered = false;
 function loadingDone() { loadReady = true; }
 Promise.all([
   document.fonts ? document.fonts.ready : Promise.resolve(),
-  new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = 'assets/img/me.webp'; }),
-  new Promise(r => setTimeout(r, 1600)),
+  new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = innerWidth < 900 ? 'assets/img/panda-ink-s.webp' : 'assets/img/panda-ink.webp'; }),
 ]).then(loadingDone);
 setTimeout(loadingDone, 6000);
-(function loadTick() {
-  const target = loadReady ? 100 : Math.min(90, loadP + 1.2);
-  loadP += (target - loadP) * (loadReady ? 0.16 : 0.05);
-  const v = Math.round(loadP);
-  $('#ldCount').textContent = v;
-  $('#ldKFill').style.setProperty('--p', loadP.toFixed(1) + '%');
-  $('#ldBar').style.setProperty('--p', (loadP / 100).toFixed(4));
-  if (loadP > 99.4) { loader.classList.add('ready'); $('#ldCount').textContent = '100'; $('#ldKFill').style.setProperty('--p', '100%'); return; }
+// video 16:9; telefonda samuray kattaroq turadi, yon tomoni ekrandan chiqadi
+const samLayout = (w, h) => { const vh = w > h ? Math.max(h, w * 9 / 16) : Math.min(h * 0.66, w * 1.5), vw = vh * 16 / 9; return [(w - vw) / 2, w > h ? (h - vh) / 2 : h * 0.46 - vh / 2, vw, vh]; };
+createSamurai($('#ldCv'), { video: innerWidth < 700 ? 'media/samurai-s.mp4' : 'media/samurai.mp4', crop: innerWidth < 700 ? SAM_CROP_S : null, still: 'assets/img/samurai-still.webp', marks: SAM_MARKS, tip: SAM_TIP, layout: samLayout, calm: RM })
+  .then(k => {
+    sam = k; loader.classList.add('gl');
+    if (!RM) k.run({ ready: () => loadReady, onCut: () => sound.slash(), onOpen: () => { sound.tear(); enterSite(); }, onDone: loaderGone });
+    addEventListener('resize', () => sam.resize()); })
+  .catch(e => { console.warn('samurai', e); samDead = true; loader.classList.add('nogl'); });
+setTimeout(() => { if (!sam) { samDead = true; loader.classList.add('nogl'); } }, 7000);
+function enterSite() {
+  if (entered) return; entered = true;
+  document.body.classList.remove('is-loading'); document.body.classList.add('entered'); pandaT = 0; if (lenis) lenis.start();
+}
+const loaderGone = () => loader.classList.add('gone');
+// harakat kamaytirilgan yoki WebGL yo'q: oddiy ochilish
+function plainEnter() { loader.style.transition = 'opacity .9s'; loader.style.opacity = '0'; setTimeout(enterSite, 120); setTimeout(loaderGone, 1000); }
+(function loadTick(now) {
+  now = now || performance.now();
+  if (loader.classList.contains('gone')) return;
+  if (sam && sam.mode !== 'wait') ldShown = 100;
+  else ldShown = Math.min((samDead || !sam ? (loadReady ? 1 : 0.6) : sam.got) * 100, ldShown + 5);
+  $('#ldCount').textContent = Math.round(ldShown) + '%';
+  if (sam) { sam.render(now); if (sam.mode !== 'wait') loader.classList.add('ready'); }
+  if (!loader.dataset.plain && loadReady && (samDead || (RM && sam && sam.mode === 'still'))) { loader.dataset.plain = '1'; loader.classList.add('ready'); setTimeout(plainEnter, 900); }
   requestAnimationFrame(loadTick);
 })();
-let entered = false;
-loader.addEventListener('click', e => {
-  const b = e.target.closest('[data-enter]'); if (!b || entered) return;
-  entered = true;
-  const withSound = b.dataset.enter === 'sound';
-  if (withSound) { sound.setOn(true); store.set('af8-snd', '1'); } else { store.set('af8-snd', '0'); paintSound(); }
-  sound.stamp();
-  setTimeout(() => { loader.classList.add('open'); sound.slide(); document.body.classList.remove('is-loading'); document.body.classList.add('entered'); if (lenis) lenis.start(); reelStart(); }, 180);
-  setTimeout(() => { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); }, 1700);
-});
-// fokus loader ichida
+// kutgisi kelmagan odam bosadi, aylantiradi yoki tugma bosadi: samuray darrov kesadi
+const skipIntro = e => { if (entered || !sam || RM || (e.type === 'wheel' && Math.abs(e.deltaY) < 12)) return; sam.skip(); };
+['pointerdown', 'wheel', 'touchmove'].forEach(n => loader.addEventListener(n, skipIntro, { passive: true }));
+addEventListener('keydown', e => { if (['Enter', ' ', 'Escape', 'ArrowDown', 'PageDown'].includes(e.key)) skipIntro(e); });
+
+
 
 
 /* =====================================================================
    1. MUQOVA
    ===================================================================== */
-const cover = $('#cover'), heroIn = $('#heroIn'), reel = $('#reel'), reelIn = $('#reelIn'), reelV = $('#reelV'), reelWipe = $('#reelWipe'), hwT = $('#hwT');
-const REEL = ['samurai', 'dragon', 'archer', 'last-samurai'].map(id => WORKS.findIndex(w => w.id === id)).filter(i => i >= 0);
-let reelI = 0, reelTimer = 0, reelOn = false;
-hwT.innerHTML = [...PROFILE.name.toUpperCase()].map((c, i) => `<i style="--i:${i}">${esc(c)}</i>`).join('') + `<i class="hw-dot" style="--i:${PROFILE.name.length}"></i>`;
-reel.dataset.cursor = 'watch';
-function reelSet(k, instant) {
-  reelI = (k + REEL.length) % REEL.length;
-  const w = WORKS[REEL[reelI]];
-  const swap = () => {
-    reelV.poster = w.poster; reelV.src = w.video; reelV.currentTime = 0;
-    if (reelOn) reelV.play().catch(() => {});
-    $('#reelNo').textContent = `${pad(reelI + 1)} / ${pad(REEL.length)}`;
-    $('#reelT').textContent = tr(w.t);
-  };
-  if (instant || reduce) { swap(); return; }
-  reelWipe.animate([{ transform: 'scaleY(0)', transformOrigin: 'bottom' }, { transform: 'scaleY(1)', transformOrigin: 'bottom' }], { duration: 480, easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards' }).onfinish = () => {
-    swap();
-    reelWipe.animate([{ transform: 'scaleY(1)', transformOrigin: 'top' }, { transform: 'scaleY(0)', transformOrigin: 'top' }], { duration: 560, easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards' });
-  };
+const cover = $('#cover'), heroIn = $('#heroIn');
+/* siyoh panda: chizilib chiqadi, ko'zi kursorga ergashadi (panda.js) */
+let panda = null, pandaT = -1; // pandaT: kirgandan beri o'tgan vaqt
+const aim = { x: 0, y: 0, at: -1e9, idle: 0 };
+function pandaLayout(w, h) {
+  if (w <= 900 && h >= w) { // tik telefon: panda tepada, matn pastda
+    const S = Math.min(w * 1.14, h * 0.53), x = (w - S) / 2 - S * 0.01, y = Math.max(8, 74 - S * 0.115), B = S * 1.42;
+    return { p: [x, y, S], b: [x + S * 0.505 - B * 0.455, y + S * 0.99 - B, B], fade: (y + S * 0.94) / h };
+  }
+  const S = Math.min(h * 1.04, w * 0.6), x = w - S * 0.95, y = h - S * 0.965, B = Math.min(S * 1.3, h * 1.2);
+  return { p: [x, y, S], b: [x + S * 0.505 - B * 0.455, h * 0.985 - B, B], fade: 0.97 };
 }
-function reelStart() { reelOn = true; reelV.play().catch(() => {}); clearInterval(reelTimer); reelTimer = setInterval(() => { if (reelOn && !document.hidden) { reelSet(reelI + 1); sound.tick(); } }, 5200); }
-function reelStop() { reelOn = false; reelV.pause(); clearInterval(reelTimer); }
-reelSet(0, true);
-reel.addEventListener('click', () => openPlayer(REEL[reelI]));
-function fitText(el, frac = 1) {
-  const box = el.parentElement, cs = getComputedStyle(box);
-  const avail = (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * frac;
-  el.style.fontSize = '100px';
-  const nat = el.scrollWidth;
-  if (nat > 0) el.style.fontSize = (100 * avail / nat).toFixed(2) + 'px';
+import('./panda.js').then(m => { const sm = innerWidth < 900 ? '-s' : ''; return m.createPanda($('#heroCv'), { img: `assets/img/panda-ink${sm}.webp`, map: 'assets/img/panda-ink-map.png', bamboo: `assets/img/bamboo-ink${sm}.webp`, layout: pandaLayout, calm: reduce }); })
+  .then(p => { panda = p; addEventListener('resize', () => p.resize()); })
+  .catch(e => { console.warn('panda', e); $('#heroBg').insertAdjacentHTML('beforeend', '<img class="hero-img" src="assets/img/panda-ink-still.webp" alt="">'); });
+// telefonda: barmoq tekkan joyga qaraydi
+['touchstart', 'touchmove'].forEach(n => addEventListener(n, e => { const t = e.touches[0]; if (t) { aim.x = t.clientX; aim.y = t.clientY; aim.at = performance.now(); } }, { passive: true }));
+addEventListener('pointermove', e => { aim.x = e.clientX; aim.y = e.clientY; aim.at = performance.now(); }, { passive: true });
+function drawPanda(now, dt, shift) {
+  if (pandaT < 0) return;
+  pandaT += dt;
+  // kursor uzoq vaqt qimirlamasa panda o'zi atrofga qaraydi
+  const wait = fine ? 7000 : 2600;
+  if (now - aim.at > wait && now > aim.idle && !reduce) {
+    const w = innerWidth, h = innerHeight, c = [[.5, .55], [.1, .5], [.3, .9], [.95, .25], [.72, .45], [.6, .1]][Math.floor(Math.random() * 6)];
+    aim.x = c[0] * w; aim.y = c[1] * h; aim.idle = now + 1700 + Math.random() * 2300;
+  }
+  const p = reduce ? 1.1 : Math.min(1.1, pandaT / 3.6), b = reduce ? 1.1 : clamp((pandaT - 1.1) / 2.6, 0, 1.1);
+  panda.render(now / 1000, p, b, [aim.x, aim.y + shift]);
 }
-function fitWord() { fitText(hwT, 0.995); fitText($('#ctWord'), 0.99); }
-function renderHero() {
-  const t = T();
-  $('#heroH').innerHTML = t.heroH.map((l, i) => `<span${i === 0 ? ' class="l1"' : ''}><span${i === 2 ? ' class="blk"' : ''}>${esc(l)}</span></span>`).join('');
-  $('#heroH').setAttribute('aria-label', `${PROFILE.name} — ${t.heroH.join(' ')}`);
-  $('#heroTags').innerHTML = t.heroTags.map(x => `<span>${esc(x)}</span>`).join('');
-  $('#reelT').textContent = tr(WORKS[REEL[reelI]].t);
-}
-
 /* =====================================================================
    2. MEN HAQIMDA
    ===================================================================== */
-const abBig = $('#abBig'), abMe = $('#abMe');
+const abBig = $('#abBig'), abVid = $('#abVid');
 function renderAbout() {
-  const t = T(), hl = { uz: ['abdulhamid.', 'kinoga'], en: ['abdulhamid.', 'cinema'], ru: ['абдулхамид.', 'кино'] }[lang];
-  abBig.innerHTML = t.aboutBig.split(/\s+/).map(w => `<span class="w${hl.some(h => w.toLowerCase().startsWith(h)) ? ' red' : ''}">${esc(w)}</span>`).join(' ');
-  $('#abHi').innerHTML = `${esc(t.aboutHi)}<b>${esc(lang === 'ru' ? 'Абдулхамид' : PROFILE.name)}</b>`;
-  $('#abChips').innerHTML = t.aboutChips.map(x => `<span>${esc(x)}</span>`).join('') + `<span>${esc(lang === 'uz' ? `${PROFILE.since}-${t.since}` : `${t.since} ${PROFILE.since}`)}</span>`;
+  const t = T();
+  abBig.innerHTML = t.aboutBig.split(/\s+/).map(w => `<span class="w${t.aboutKey.some(h => w.toLowerCase().startsWith(h)) ? ' key' : ''}">${tx(w)}</span>`).join(' ');
   const years = new Date().getFullYear() - PROFILE.since;
-  $('#abNums').innerHTML = [[WORKS.length, '+', t.nWorks, '作'], [years, '', t.nYears, '年'], [PROFILE.skills.length, '', t.nTools, '具']]
-    .map(([v, s, l, k]) => `<div><dt><span data-count="${v}">0</span>${s}<small>${k}</small></dt><dd>${esc(l)}</dd></div>`).join('');
-  $('#abTools').innerHTML = PROFILE.skills.map(s => `<li>${esc(s)}</li>`).join('');
+  $('#abNums').innerHTML = [[WORKS.length, '+', t.nWorks], [years, '', t.nYears]]
+    .map(([v, s, l]) => `<div><dt><span data-count="${v}">0</span>${s}</dt><dd>${esc(l)}</dd></div>`).join('');
+  $('#abTools').innerHTML = `${esc(t.tools)} <b>${PROFILE.skills.map(esc).join(', ')}</b>`;
 }
-let look = null, lookFade = 0;
-const lookM = { x: 0, y: 0, tx: 0, ty: 0 };
-if (!reduce) {
-  createLook($('#meCv'), { img: 'assets/img/me.webp', depth: 'assets/img/me-depth.png', heightFrac: 0.9 })
-    .then(l => { if (l) { look = l; abMe.classList.add('gl'); } })
-    .catch(e => console.warn('look', e));
-}
+/* portret videosi: ko'ringanda o'ynaydi, ko'rinmasa to'xtaydi */
+new IntersectionObserver(es => es.forEach(en => {
+  if (en.isIntersecting) { if (!abVid.src) abVid.src = innerWidth < 700 ? 'media/portrait-s.mp4' : 'media/portrait.mp4'; if (!reduce) abVid.play().catch(() => {}); }
+  else abVid.pause();
+}), { rootMargin: '30% 0px' }).observe($('#abMe'));
 
 /* =====================================================================
    3. AI USTOZLAR
    ===================================================================== */
-const aiSec = $('#ai'), aiTrack = $('#aiTrack'), aiTitle = $('#aiTitle'), aiLand = $('#aiLand');
+const aiSec = $('#ai'), aiTrack = $('#aiTrack'), aiLand = $('#aiLand');
 function aiUrl(a) {
   const q = encodeURIComponent(T().askPrompt.replace('{url}', SITE_URL));
   return a.url(q);
@@ -199,20 +209,19 @@ function buildAI() {
           <span class="hd-ink hd-mask" style="-webkit-mask-image:url(${logo});mask-image:url(${logo})"></span>${col}
         </span>
       </div></div>
-      <span class="fig-ask" aria-hidden="true"><span>${esc(askLabel(a))}</span><i><svg><use href="#arr"/></svg></i></span>
-      <span class="fig-cap"><span class="seal">${KJ(i + 1)}</span>${esc(a.name)}<em>${esc(a.ask ? (lang === 'ru' ? 'чат' : lang === 'en' ? 'chat' : 'suhbat') : (lang === 'ru' ? 'инструмент' : lang === 'en' ? 'tool' : 'vosita'))}</em></span>
+      <span class="fig-ask btn sm" aria-hidden="true"><span>${esc(askLabel(a))}</span></span>
+      <span class="fig-cap">${esc(a.name)}</span>
     </a>`;
-  }).join('') + `<div class="ai-end"><b>問</b><span>${esc(lang === 'uz' ? "Har bir javob — yangi gʻoya." : lang === 'ru' ? 'Каждый ответ — новая идея.' : 'Every answer is a new idea.')}</span></div>`;
+  }).join('');
   $$('.fig', aiTrack).forEach((el, i) => {
     el.addEventListener('pointerenter', () => { sound.brush(); sound.chime(); });
     el.addEventListener('click', () => sound.bell(69 + i * 2, 0.08));
   });
-  aiTitle.innerHTML = twoLine(T().aiTitle);
   layoutAI();
 }
 let aiDist = 0;
 function layoutAI() {
-  aiDist = Math.max(0, aiTrack.scrollWidth - innerWidth + 40);
+  aiDist = Math.max(0, aiTrack.scrollWidth - innerWidth + innerWidth * 0.04);
   aiSec.style.setProperty('--h', (aiDist + innerHeight * 1.25) + 'px');
   $$('.fig-art', aiTrack).forEach(art => {
     const W = art.clientWidth, H = art.clientHeight, st = art.firstElementChild;
@@ -224,7 +233,7 @@ function layoutAI() {
 /* =====================================================================
    4. ISHLAR — darvoza va tuynuk
    ===================================================================== */
-const works = $('#works'), wkGate = $('#wkGate'), wkGateText = $('.wk-gate-text'), wkHud = $('#wkHud'), wkWhite = $('#wkWhite');
+const works = $('#works'), wkGate = $('#wkGate'), wkGateText = $('.wk-gate-text'), gtCol = $('.gt-col'), wkHud = $('#wkHud');
 let tunnel = null, tunnelLoading = false, tunnelFail = false;
 const WSPAN = 48; // har bir ish uchun vh
 const DV_VH = 260; // darvozalardan o'tish uchun vh
@@ -233,7 +242,7 @@ function showWorksList() {
   tunnelFail = true;
   $('#tunnel').hidden = true;
   const list = $('#wkList'); list.hidden = false;
-  list.innerHTML = `<p style="grid-column:1/-1;color:#cfc6b4;margin:0">${esc(T().noWebgl)}</p>` + WORKS.map((w, i) => `<button data-open="${i}"><img src="${esc(w.poster)}" alt="" loading="lazy"><span>${KJ(i + 1)} · ${esc(tr(w.t))}</span></button>`).join('');
+  list.innerHTML = `<p style="grid-column:1/-1;margin:0">${esc(T().noWebgl)}</p>` + WORKS.map((w, i) => `<button data-open="${i}"><img src="${esc(w.poster)}" alt="" loading="lazy"><span>${esc(tr(w.t))}</span></button>`).join('');
   works.style.setProperty('--h', worksHeight()); measure();
 }
 $('#wkList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openPlayer(+b.dataset.open); });
@@ -245,9 +254,10 @@ async function loadTunnel() {
     if (!mod.webglOK()) throw new Error('webgl');
     tunnel = mod.createTunnel({
       canvas: $('#tunnel'), works: WORKS,
-      onFocus: i => setHud(i), onHover: i => { setCursorLabel(i >= 0 ? T().watch : ''); if (i >= 0) sound.hover(); }, onOpen: i => openPlayer(i),
+      onFocus: i => setHud(i), onHover: i => { $('#tunnel').style.cursor = i >= 0 ? 'pointer' : ''; if (i >= 0) sound.hover(); }, onOpen: i => openPlayer(i),
+      onDiveReady: () => works.classList.add('gl-ready'),
     });
-    tunnel.setProgress(worksP); tunnel.jump(worksP);
+    tunnel.jump(worksP, diveP);
     if (worksVisible) tunnel.setActive(true);
   } catch (e) { console.warn('tunnel', e); showWorksList(); }
   tunnelLoading = false;
@@ -257,138 +267,64 @@ function setHud(i) {
   hudIdx = i;
   if (i < 0) return;
   const w = WORKS[i];
-  $('#hudK').textContent = pad(i + 1);
-  $('#hudNo').textContent = `${pad(i + 1)} / ${pad(WORKS.length)}`;
-  $('#hudT').innerHTML = `<span>${esc(tr(w.t))}</span>`;
-  $('#hudM').innerHTML = `<span>${esc(tr(CATS[w.cat]))}</span><span>${w.dur} ${esc(T().sec)}</span>`;
+  $('#hudNo').innerHTML = `<span>${i + 1} / ${WORKS.length}</span><span>${w.dur} ${esc(T().sec)}</span>`;
+  $('#hudT').innerHTML = `<span>${tx(tr(w.t))}</span>`;
   sound.tick();
 }
 $('#hudWatch').addEventListener('click', () => { if (hudIdx >= 0) openPlayer(hudIdx); });
-let worksVisible = false, worksP = 0;
+let worksVisible = false, worksP = 0, diveP = 0;
 new IntersectionObserver(es => es.forEach(en => {
   worksVisible = en.isIntersecting;
-  if (en.isIntersecting) loadTunnel();
+  if (en.isIntersecting) { loadTunnel(); setTimeout(() => wkGateText.classList.add('gt-in'), 350); }
   if (tunnel) tunnel.setActive(en.isIntersecting);
 }), { rootMargin: '60% 0px 60% 0px' }).observe(works);
 // erta yuklash
 setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(loadTunnel, { timeout: 4000 }); else loadTunnel(); }, 2500);
 
-/* ---------------------------------------------------------------------
-   4a. SAROY DARVOZALARI — fotorealistik plitalar orqali sho'ng'ish.
-   Har bir plita o'z chuqurligida (D) turadi: ko'rinadigan masshtab
-   A = b·D/(D−z), z — kamera. Teshik (eshik) ekranni qoplaganda plita
-   eriydi va keyingisi ochiladi. Oxirgi eshik ortida — ishlar spirali.
-   --------------------------------------------------------------------- */
-const PW = 1536, PH = 1024;
-const DIVE = [ // oldindan orqaga; teshik chegaralari rasm ulushida
-  { el: $('[data-pl=gate]'), D: 1.0, cx: .4992, cy: .7352, x0: .4395, x1: .5586, y0: .5908, fs: .42, fe: .92 },
-  { el: $('[data-pl=moon]'), D: 1.75, cx: .4972, cy: .5567, x0: .3737, x1: .6211, y0: .3740, fs: .40, fe: .9 },
-  { el: $('[data-pl=hall]'), D: 2.6, cx: .4938, cy: .5658, x0: .4792, x1: .5085, y0: .5293, fsB: 1.7, feB: 3.1 }, // eshik juda kichik: o'zining masshtabiga nisbatan eriydi
-];
-const dvHaze = $$('.dv-haze'); // [yo'lak oldida, oy-darvoza oldida]
-const dvSnow = $('#dvSnow'), dvCtx = dvSnow.getContext('2d');
-const dvL = { Vx: 0, Vy: 0, zEnd: 1, f: 1, dpr: 1, ok: false };
-function layoutDive() {
-  const W = innerWidth, H = innerHeight, s0 = Math.max(W / PW, H / PH);
-  const g = DIVE[0];
-  dvL.Vx = W / 2;
-  dvL.Vy = clamp((H - PH * s0) / 2 + g.cy * PH * s0, H * 0.52, H * 0.8);
-  const { Vx, Vy } = dvL;
-  const cover = k => Math.max(Vx / (k.cx * PW), (W - Vx) / ((1 - k.cx) * PW), Vy / (k.cy * PH), (H - Vy) / ((1 - k.cy) * PH)) * 1.04;
-  const fill = k => Math.max(Vx / ((k.cx - k.x0) * PW), (W - Vx) / ((k.x1 - k.cx) * PW), Vy / ((k.cy - k.y0) * PH));
-  DIVE.forEach((k, i) => {
-    k.F = fill(k);
-    if (i === 0) k.b = cover(k);
-    else {
-      // oldingi plita eriy boshlaganda bu plita ekranni to'liq qoplashi kerak
-      const p = DIVE[i - 1], zs = p.D * (1 - p.b / p.FS);
-      k.b = Math.max(cover(k) * (k.D - zs) / k.D, cover(k) * 0.55);
-    }
-    k.FS = k.fsB ? k.fsB * k.b : k.fs * k.F;
-    k.FE = k.feB ? k.feB * k.b : k.fe * k.F;
-  });
-  const h = DIVE[2];
-  dvL.zEnd = h.D * (1 - h.b / h.FE);
-  dvL.f = H * 0.9;
-  const dpr = Math.min(devicePixelRatio || 1, 1.5);
-  dvSnow.width = Math.round(W * dpr); dvSnow.height = Math.round(H * dpr); dvL.dpr = dpr;
-  dvL.ok = true;
+/* 4a. Darvoza va yo'lak endi WebGL ichida (dive.js). DOM'da faqat zaxira surat
+   va matn qoladi: WebGL tayyor bo'lgach surat yashiriladi. */
+let dvGate = 0; // 0: darvoza oldida, 1: darvozadan o'tdik, 2: portalda
+function diveSounds(dp) {
+  const st = dp < 0.28 ? 0 : dp < 0.97 ? 1 : 2;
+  if (st > dvGate) { if (st === 1) sound.gate(); else { sound.gate(); sound.whoosh(true); } }
+  dvGate = st;
 }
-const FLAKES = Array.from({ length: matchMedia('(max-width: 760px)').matches ? 110 : 220 }, () => ({ x: 0, y: 0, d: 0, ph: Math.random() * 6.28, born: false }));
-function spawnFlake(fl, far) {
-  const W = innerWidth, H = innerHeight;
-  fl.d = far ? 1.05 + Math.random() * 0.25 : 0.08 + Math.random() * 1.2;
-  fl.x = (Math.random() - 0.5) * (W / dvL.f) * fl.d * 1.5;
-  fl.y = (Math.random() - 0.5) * (H / dvL.f) * fl.d * 1.5;
-  fl.born = true;
-}
-let dvZ = 0, dvPassed = -1;
-function renderDive(dp, dt, now) {
-  if (!dvL.ok) layoutDive();
-  const z = dp * dvL.zEnd, dz = z - dvZ; dvZ = z;
-  const mx = mouse.snx, my = mouse.sny;
-  DIVE.forEach((k, i) => {
-    const gap = k.D - z;
-    if (gap <= 0.02) { k.el.style.opacity = 0; k.el.style.visibility = 'hidden'; return; }
-    const A = k.b * k.D / gap;
-    const op = 1 - smooth(k.FS, k.FE, A);
-    const par = Math.min(40, 12 / gap);
-    const tx = dvL.Vx - k.cx * PW * A - mx * par, ty = dvL.Vy - k.cy * PH * A - my * par * 0.6;
-    k.el.style.opacity = op.toFixed(3);
-    k.el.style.visibility = op < 0.003 ? 'hidden' : 'visible';
-    if (op >= 0.003) k.el.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${A.toFixed(4)})`;
-    if (op < 0.6 && dvPassed < i) { dvPassed = i; sound.gate(); }
-  });
-  if (z < 0.05) dvPassed = -1;
-  dvHaze[1].style.opacity = (0.36 * (1 - smooth(DIVE[0].D * 0.55, DIVE[1].D * 0.8, z))).toFixed(3);
-  dvHaze[0].style.opacity = (0.3 * (1 - smooth(DIVE[1].D * 0.75, DIVE[2].D * 0.85, z))).toFixed(3);
-
-  // qor: kamera bilan birga oldinga uchamiz
-  const W = innerWidth, H = innerHeight, c = dvCtx, dpr = dvL.dpr, t = now / 1000;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, W, H);
-  c.fillStyle = '#eef2f8';
-  const fade = 1 - smooth(0.9, 1, dp);
-  for (const fl of FLAKES) {
-    if (!fl.born) spawnFlake(fl, false);
-    fl.d -= dz * 1.6;
-    fl.y += 0.045 * dt; fl.x += Math.sin(t * 0.7 + fl.ph) * 0.012 * dt;
-    if (fl.d < 0.06) spawnFlake(fl, true);
-    else if (fl.d > 1.45) spawnFlake(fl, false);
-    const sx = dvL.Vx + (fl.x - mx * 0.02 / fl.d) / fl.d * dvL.f, sy = H * 0.45 + fl.y / fl.d * dvL.f;
-    if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) { if (sy > H + 20) spawnFlake(fl, false); continue; }
-    const r = clamp(0.9 / fl.d, 0.6, 7);
-    const a = smooth(1.3, 1.0, fl.d) * smooth(0.06, 0.16, fl.d) * (fl.d < 0.25 ? 0.45 : 0.85) * fade;
-    if (a < 0.02) continue;
-    c.globalAlpha = a;
-    c.beginPath(); c.arc(sx, sy, r, 0, 6.2832); c.fill();
-  }
-  c.globalAlpha = 1;
-}
-addEventListener('resize', () => { dvL.ok = false; });
 
 /* =====================================================================
    5–7. XIZMATLAR, YO'L, PAKETLAR, ALOQA
    ===================================================================== */
+const folds = $('#folds'), svSec = $('#services');
+let fold = -1;
 function renderServices() {
   const t = T();
-  $('#pages').innerHTML = t.services.map(([title, desc, wid], i) => {
+  folds.innerHTML = t.services.map(([title, desc, wid], i) => {
     const w = WORKS.find(x => x.id === wid) || WORKS[i];
-    return `<article class="page" style="--i:${i}"><p class="pg-k">${SV_K[i] || KJ(i + 1)}</p>
-      <div class="pg-body"><span class="pg-no">${pad(i + 1)} — ${pad(t.services.length)}</span><h3 class="pg-t">${esc(title)}</h3><p class="pg-d">${esc(desc)}</p></div>
-      <div class="pg-pic"><img src="${esc(w.poster)}" alt="" loading="lazy"></div><div class="pg-shade"></div></article>`;
+    return `<button class="fold" data-f="${i}" aria-expanded="false"><img src="${esc(w.poster)}" alt="" loading="lazy">
+      <span class="fold-v" aria-hidden="true">${tx(title)}</span><span class="fold-b"><b>${tx(title)}</b><span>${esc(desc)}</span></span></button>`;
   }).join('');
-  $('#way').innerHTML = t.proc.map(([h, p], i) => `<div class="step rv"><div class="step-top"><span class="step-n">${pad(i + 1)}</span><span class="step-k">${PROC_K[i] || KJ(i + 1)}</span></div><h4>${esc(h)}</h4><p>${esc(p)}</p></div>`).join('');
+  const f = Math.max(0, fold); fold = -1; setFold(f, true);
+  $('#wayRow').innerHTML = '<i class="way-line" id="wayLine" aria-hidden="true"></i>' + t.proc.map(([h, p], i) => `<div class="step"><span class="step-k" lang="zh" aria-hidden="true">${PROC_K[i]}</span><h4>${tx(h)}</h4><p>${esc(p)}</p></div>`).join('');
 }
+function setFold(i, quiet) {
+  if (i === fold) return; fold = i;
+  [...folds.children].forEach((el, k) => el.setAttribute('aria-expanded', k === i));
+  if (!quiet) sound.fold();
+}
+// panelni bosganda sahifa o'sha panelga suriladi
+folds.addEventListener('click', e => {
+  const b = e.target.closest('.fold'); if (!b) return;
+  const i = +b.dataset.f, g = geo.services; if (!g) return;
+  goTo(g.top + (g.h - innerHeight) * ((i + 0.5) / folds.children.length), { duration: 1 });
+});
 function renderPlans() {
   const t = T(), tg = 'https://t.me/' + PROFILE.telegram;
   $('#planGrid').innerHTML = t.plans.map(([lab, title, list], i) => `
     <article class="plan rv${i === 1 ? ' feat' : ''}">
-      <div class="plan-top"><span class="plan-k">${PLAN_K[i] || KJ(i + 1)}</span><span class="plan-lab">${esc(lab)}</span></div>
-      <h3 class="plan-t">${esc(title)}</h3>
-      <div class="plan-pr"><b>${esc(t.price)}</b><small>${esc(t.priceSm)}</small></div>
+      <div class="plan-img"><img src="assets/img/plan-${i + 1}.webp" alt="" loading="lazy" width="960" height="540"></div>
+      <div class="plan-hd"><span class="plan-lab">${esc(lab)}</span><h3 class="plan-t">${tx(title)}</h3></div>
       <ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <a class="btn${i === 1 ? ' light' : ''}" href="${tg}" target="_blank" rel="noopener"><span>${esc(t.choose)}</span><i aria-hidden="true"><svg><use href="#arr"/></svg></i></a>
+      <p class="plan-pr"><b>${esc(t.price)}</b>${esc(t.priceSm)}</p>
+      <a class="btn${i === 1 ? ' light' : ''}" href="${tg}" target="_blank" rel="noopener"><span>${esc(t.choose)}</span></a>
     </article>`).join('');
 }
 function contactLinks() {
@@ -396,18 +332,16 @@ function contactLinks() {
   return [
     ['Telegram', '@' + P.telegram, 'https://t.me/' + P.telegram],
     ['Instagram', '@' + P.instagram, 'https://instagram.com/' + P.instagram],
-    [T().ftPh ? (lang === 'ru' ? 'Телефон' : lang === 'en' ? 'Phone' : 'Telefon') : '', P.phones[0], 'tel:' + P.phones[0].replace(/[^\d+]/g, '')],
+    [T().phone, P.phones[0], 'tel:' + P.phones[0].replace(/[^\d+]/g, '')],
     ['Email', P.email, 'mailto:' + P.email],
   ];
 }
 const NAV_IDS = ['about', 'ai', 'works', 'services', 'plans'];
 function renderContact() {
-  const ic = { Telegram: 'TG', Instagram: 'IG', Email: '@' };
-  $('#ctLinks').innerHTML = contactLinks().map(([k, v, h]) => `<li><a href="${esc(h)}"${/^https/.test(h) ? ' target="_blank" rel="noopener"' : ''}><i aria-hidden="true">${esc(ic[k] || '☎')}</i><span>${esc(v)}</span></a></li>`).join('');
-  $('#ctNav').innerHTML = NAV_IDS.map((id, i) => `<a href="#${id}">${esc(T().nav[i])}</a>`).join('');
+  $('#ctLinks').innerHTML = contactLinks().map(([k, v, h]) => `<li><a href="${esc(h)}"${/^https/.test(h) ? ' target="_blank" rel="noopener"' : ''}><small>${esc(k)}</small>${esc(v)}</a></li>`).join('');
   $('#nav').innerHTML = NAV_IDS.map((id, i) => `<a href="#${id}" data-n="${i + 1}">${esc(T().nav[i])}</a>`).join('');
   $('#menuContacts').innerHTML = contactLinks().map(([k, v, h]) => `<a href="${esc(h)}"${/^https/.test(h) ? ' target="_blank" rel="noopener"' : ''}>${esc(v)}</a>`).join('');
-  $('#ftCopy').textContent = `© ${new Date().getFullYear()} ${PROFILE.name} · ${T().rights} · ${T().country}`;
+  $('#ftCopy').textContent = `© ${new Date().getFullYear()} ${T().name}`;
   $('#orderIn').placeholder = T().ftPh;
 }
 $('#order').addEventListener('submit', async e => {
@@ -425,7 +359,7 @@ $('#order').addEventListener('submit', async e => {
 const menu = $('#menu'), menuBtn = $('#menuBtn');
 const CH_IDS = ['cover', 'about', 'ai', 'works', 'services', 'plans', 'contact'];
 function renderMenu() {
-  $('#menuList').innerHTML = CH_IDS.map((id, i) => `<li><a href="#${id}"><b>${KJ(i + 1)}</b>${esc(T().ch[i])}<i>→</i></a></li>`).join('');
+  $('#menuList').innerHTML = CH_IDS.map((id, i) => `<li><a href="#${id}">${esc(T().ch[i])}</a></li>`).join('');
 }
 function toggleMenu(on) {
   menu.classList.toggle('open', on); menu.setAttribute('aria-hidden', !on); menuBtn.setAttribute('aria-expanded', on);
@@ -435,18 +369,9 @@ function toggleMenu(on) {
 menuBtn.addEventListener('click', () => toggleMenu(!menu.classList.contains('open')));
 let curCh = -1;
 function setChapter(i) {
-  if (i === curCh) return; curCh = i;
+  if (i === curCh) return; if (curCh >= 0) sound.chapter(i); curCh = i;
   $$('#nav a').forEach(a => a.classList.toggle('on', +a.dataset.n === i));
 }
-function tickClock() {
-  try {
-    const now = new Date(), tz = 'Asia/Tashkent';
-    const tm = now.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false });
-    const day = new Date(now.toLocaleString('en-US', { timeZone: tz })).getDay();
-    $('#ftClock').textContent = `${T().city2} · ${tm} · ${T().days[day]}`;
-  } catch (e) {}
-}
-setInterval(tickClock, 1000);
 let chObs;
 
 /* =====================================================================
@@ -466,9 +391,9 @@ function embedFor(url) {
 const plFrame = $('#plFrame');
 let plFallback = '';
 function openPlayer(i) {
-  const w = WORKS[i]; if (!w) return;
+  const w = typeof i === 'object' ? i : WORKS[i]; if (!w) return;
   lastFocus = document.activeElement;
-  $('#plK').textContent = pad(i + 1); $('#plT').textContent = tr(w.t);
+  $('#plT').textContent = tr(w.t);
   const emb = embedFor(w.full);
   plFrame.hidden = !emb; plV.hidden = !!emb;
   if (emb) plFrame.src = emb;
@@ -480,11 +405,29 @@ function openPlayer(i) {
   if (!emb) plV.play().catch(() => { plV.muted = true; plV.play().catch(() => {}); });
   $('#plX').focus();
 }
+/* Showreel: ekranda ovozsiz aylanadi, bosilsa boshidan ovoz bilan ochiladi */
+const REEL = { t: { uz: 'Showreel', en: 'Showreel', ru: 'Showreel' }, dur: 24, video: 'media/reel.mp4', poster: 'media/reel.webp' };
+const reelBox = $('#reelBox'), reelV = $('#reelV');
+const reelLite = reduce || (navigator.connection && navigator.connection.saveData);
+let reelSeen = false;
+function reelPlay() {
+  if (reelLite || !reelSeen || !player.hidden || document.hidden) { reelV.pause(); return; }
+  reelLoad();
+  reelV.play().catch(() => {});
+}
+function reelLoad() {
+  if (reelV.src || reelLite) return;
+  reelV.preload = 'auto'; reelV.src = innerWidth <= 700 && innerWidth < innerHeight ? 'media/reel-s.mp4' : REEL.video;
+}
+new IntersectionObserver(es => { reelSeen = es[es.length - 1].isIntersecting; reelPlay(); }, { rootMargin: '-3% 0px' }).observe(reelBox);
+addEventListener('scroll', reelLoad, { passive: true, once: true }); // birinchi skrollda yuklana boshlaydi
+document.addEventListener('visibilitychange', reelPlay);
+reelBox.addEventListener('click', () => { openPlayer(REEL); reelV.pause(); });
 function closePlayer() {
   if (player.hidden) return;
   plV.pause(); plV.removeAttribute('src'); plV.load();
   plFrame.removeAttribute('src'); plFrame.hidden = true; plFallback = '';
-  player.classList.remove('on'); setTimeout(() => { player.hidden = true; }, 400);
+  player.classList.remove('on'); setTimeout(() => { player.hidden = true; reelPlay(); }, 400);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (lenis && !menu.classList.contains('open')) lenis.start();
   if (ducked && sound.ctx) { sound.amb.gain.setTargetAtTime(0.55, sound.ctx.currentTime, 0.6); ducked = false; }
@@ -502,31 +445,43 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!player.hidden) closePlayer(); else if (menu.classList.contains('open')) toggleMenu(false); }
 });
 
+// sichqoncha o'rni (-1..1): sahnalar shunga qarab yengil suriladi
+const mouse = { nx: 0, ny: 0, snx: 0, sny: 0 };
+addEventListener('pointermove', e => { mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+
 /* =====================================================================
-   KURSOR VA SIYOH IZI
+   PASTDAGI SIYOH O'RAMI: chapdan o'ngga chiziladi, so'ng jonlanadi
    ===================================================================== */
-const cursor = $('#cursor'), curLabel = $('#curLabel');
-const mouse = { x: innerWidth / 2, y: innerHeight / 2, rx: innerWidth / 2, ry: innerHeight / 2, nx: 0, ny: 0, snx: 0, sny: 0, px: 0, py: 0, moved: false };
-let labelOverride = '';
-function setCursorLabel(t) { labelOverride = t; refreshCursor(); }
-let hoverEl = null;
-function refreshCursor() {
-  const lab = labelOverride || (hoverEl && hoverEl.dataset && hoverEl.dataset.cursor ? (hoverEl.dataset.cursor === 'ask' ? T().ask : hoverEl.dataset.cursor === 'open' ? T().open : T().watch) : '');
-  curLabel.textContent = lab;
-  cursor.classList.toggle('has-label', !!lab);
-  cursor.classList.toggle('is-link', !lab && !!hoverEl);
+const ctDraw = $('#ctDraw'), ctCv = $('#ctCv'), ctBrush = $('#ctBrush');
+const SCROLL_Y = [.489,.516,.49,.509,.565,.61,.609,.65,.66,.599,.489,.429,.4,.516,.712,.714,.506,.556,.561,.585,.702,.8,.674,.655,.692,.788,.754,.693,.668,.671,.697,.747,.698,.61,.561,.471,.383,.359,.412,.359,.296];
+let roll = null, rollP = 0, rollOn = false, rollVis = false, rollSnd = 0;
+const rollRatio = () => (innerWidth <= 900 ? 2.22 : 1); // telefonda rasm kengroq va chizilgan joyga suriladi
+if (!reduce) {
+  new IntersectionObserver((es, o) => es.forEach(en => {
+    if (!en.isIntersecting) return; o.disconnect();
+    createInk(ctCv, {
+      img: 'assets/img/ink-scroll.webp', imgPaper: [0.985, 0.985, 0.98], paperOn: false, feather: true,
+      layout: (w, h) => { const iw = w * rollRatio(); return [0, h - iw / 3, iw, iw / 3]; },
+    }).then(k => { roll = k; ctDraw.classList.add('gl'); addEventListener('resize', () => roll.resize()); }).catch(e => console.warn('roll', e));
+  }), { rootMargin: '120% 0px' }).observe(ctDraw);
+  new IntersectionObserver(es => es.forEach(en => { rollVis = en.isIntersecting; if (en.intersectionRatio > 0.3) rollOn = true; }), { threshold: [0, 0.32] }).observe(ctDraw);
 }
-if (fine && !reduce) {
-  document.documentElement.classList.add('has-cursor');
-  addEventListener('pointermove', e => {
-    mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = true;
-    mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1;
-  }, { passive: true });
-  document.addEventListener('pointerover', e => { hoverEl = e.target.closest('[data-cursor],a,button,label,input'); refreshCursor(); });
-  document.addEventListener('pointerleave', () => { cursor.style.opacity = 0; });
-  document.addEventListener('pointerenter', () => { cursor.style.opacity = ''; });
-} else {
-  addEventListener('pointermove', e => { mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+function drawRoll(now, dt) {
+  if (!roll || !rollVis) return;
+  if (rollOn && rollP < 1.1) rollP += dt / 7.5;
+  const w = ctDraw.clientWidth, h = ctDraw.clientHeight, iw = w * rollRatio(), ih = iw / 3;
+  const u = clamp((rollP - 0.05) / 0.9, 0, 1), pan = (iw - w) * smooth(0.12, 0.88, u);
+  roll.render(rollP, now / 1000, smooth(0.95, 1.1, rollP), pan);
+  // mo'yqalam uchi siyoh chegarasida yuqoriga-pastga yuradi
+  const on = rollOn && rollP < 1.0;
+  if (on) {
+    const f = u * 40, i = Math.min(39, Math.floor(f));
+    const y = lerp(SCROLL_Y[i], SCROLL_Y[i + 1], f - i) + Math.sin(now / 95) * 0.1 + Math.sin(now / 41) * 0.03;
+    const s = ctBrush.offsetHeight;
+    ctBrush.style.transform = `translate3d(${(u * iw - pan).toFixed(1)}px,${(h - ih + y * ih - s).toFixed(1)}px,0) rotate(${(Math.sin(now / 95 + 0.8) * 7).toFixed(2)}deg)`;
+    if (now - rollSnd > 430) { rollSnd = now; sound.brush(); }
+  }
+  ctBrush.style.opacity = on ? 1 : 0;
 }
 /* =====================================================================
    KO'RINISHDA PAYDO BO'LISH, HISOBLAGICH
@@ -558,14 +513,11 @@ function measure() {
   const y = scrollTop();
   works.style.setProperty('--h', worksHeight());
   layoutAI();
-  dvL.ok = false;
-  ['ai', 'works', 'about', 'contact'].forEach(id => { const el = document.getElementById(id), r = el.getBoundingClientRect(); geo[id] = { top: r.top + y, h: el.offsetHeight }; });
-  fitWord();
-  if (look) look.resize();
+  ['reel', 'ai', 'works', 'about', 'services', 'way', 'contact'].forEach(id => { const el = document.getElementById(id), r = el.getBoundingClientRect(); geo[id] = { top: r.top + y, h: el.offsetHeight }; });
 }
 let lastT = performance.now();
 const topBar = $('#top');
-let darkState = false, moodState = '';
+let darkState = false, moodState = '', lastY = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -573,29 +525,27 @@ function frame(now) {
   const y = scrollTop(), vh = innerHeight, vw = innerWidth;
   mouse.snx = lerp(mouse.snx, mouse.nx, 1 - Math.pow(0.02, dt)); mouse.sny = lerp(mouse.sny, mouse.ny, 1 - Math.pow(0.02, dt));
 
-  // kursor
-  if (fine && !reduce) {
-    mouse.rx = lerp(mouse.rx, mouse.x, 1 - Math.pow(0.0008, dt)); mouse.ry = lerp(mouse.ry, mouse.y, 1 - Math.pow(0.0008, dt));
-    cursor.firstElementChild.style.transform = `translate3d(${mouse.x}px,${mouse.y}px,0)`;
-    cursor.lastElementChild.style.transform = `translate3d(${mouse.rx}px,${mouse.ry}px,0)`;
-  }
+  // skroll ovozi va menyuni yashirish
+  const dy = y - lastY; lastY = y;
+  sound.scroll(Math.min(1, Math.abs(dy) / Math.max(1, dt * 1000) / 3.2));
+  if (Math.abs(dy) > 1.5) topBar.classList.toggle('hide', dy > 0 && y > vh * 0.4 && !menu.classList.contains('open'));
 
-  // 1. bosh sahifa: "Men haqimda" paneli ustidan chiqadi
-  const ab = geo.about;
-  if (ab) {
-    const cp = clamp(y / Math.max(1, ab.top), 0, 1);
-    const vis = y < ab.top + 4;
+  // 1. bosh sahifa: showreel uning ustiga kattalashib chiqadi
+  const Rl = geo.reel;
+  if (Rl) {
+    const cp = clamp(y / Math.max(1, Rl.top), 0, 1);
+    const vis = y < Rl.top + 4;
+    if (y < Rl.top + Rl.h) {
+      const k = reduce ? 0 : 1 - smooth(0.12, 0.96, cp);
+      reelBox.style.setProperty('--k', k.toFixed(4));
+      reelBox.classList.toggle('on', cp > 0.8);
+    }
     cover.style.visibility = vis ? 'visible' : 'hidden';
     if (vis) {
       heroIn.style.transform = `translate3d(0,${(-cp * vh * 0.08).toFixed(1)}px,0) scale(${(1 - cp * 0.06).toFixed(4)})`;
       heroIn.style.opacity = (1 - cp * 0.55).toFixed(3);
-      if (fine && !reduce) {
-        const r = reelIn.getBoundingClientRect(), cx = r.left + r.width / 2, cyy = r.top + r.height / 2;
-        const rx = clamp((mouse.ry - cyy) / vh, -1, 1) * -9, ry = clamp((mouse.rx - cx) / vw, -1, 1) * 12;
-        reelIn.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-      }
+      if (panda && !document.hidden) drawPanda(now, dt, cp * vh * 0.08);
     }
-    if (entered) { if (cp > 0.9 && reelOn) reelStop(); else if (cp < 0.9 && !reelOn && !document.hidden) reelStart(); }
   }
 
   // 2. men haqimda: so'zlar oqarib boradi, portret kursorga qaraydi
@@ -606,19 +556,6 @@ function frame(now) {
     for (let i = 0; i < n; i++) ws[i].classList.toggle('on', i < on);
     countUp();
   }
-  if (look) {
-    const r = abMe.getBoundingClientRect();
-    if (r.top < vh && r.bottom > 0) {
-      if (fine && mouse.moved) {
-        lookM.tx = clamp((mouse.x - (r.left + r.width / 2)) / (r.width * 0.75), -1.2, 1.2);
-        lookM.ty = clamp((mouse.y - (r.top + r.height * 0.42)) / (r.height * 0.6), -1, 1);
-      } else { lookM.tx = Math.sin(now / 2400) * 0.8; lookM.ty = Math.sin(now / 3100) * 0.3; }
-      const k = 1 - Math.pow(0.004, dt);
-      lookM.x += (lookM.tx - lookM.x) * k; lookM.y += (lookM.ty - lookM.y) * k;
-      lookFade = Math.min(1, lookFade + dt * 1.2);
-      look.render(lookM.x, lookM.y, now / 1000, lookFade);
-    }
-  }
 
   // 3. AI qo'l o'rami
   const A = geo.ai;
@@ -627,7 +564,6 @@ function frame(now) {
     const inView = y + vh > A.top && y < A.top + A.h;
     if (inView) {
       aiTrack.style.transform = `translate3d(${(-ap * aiDist).toFixed(1)}px,0,0)`;
-      aiTitle.style.transform = `translate3d(${(-ap * Math.max(0, aiTitle.scrollWidth - vw * 0.9)).toFixed(1)}px,0,0)`;
       aiLand.style.transform = `translate3d(${(-Math.min(ap * aiDist * 0.32, 1500)).toFixed(1)}px,0,0)`; // uzoq tog'lar sekinroq
     }
   }
@@ -640,37 +576,47 @@ function frame(now) {
     const rel = y - Wk.top;
     const dvEnd = tunnelFail ? 1 : (DV_VH / 100 * vh) / Math.max(1, Wk.h - vh);
     const dp = clamp(p / dvEnd, 0, 1), tp = clamp((p - dvEnd) / (1 - dvEnd), 0, 1);
-    worksP = tp;
+    worksP = tp; diveP = dp;
     const vis = rel > -vh && rel < Wk.h;
-    if (vis && dp < 1) { if (wkGate.style.display) wkGate.style.display = ''; renderDive(dp, dt, now); }
+    if (vis && dp < 1) { if (wkGate.style.display) wkGate.style.display = ''; }
     else if (wkGate.style.display !== 'none') wkGate.style.display = 'none';
+    if (tunnel) tunnel.setDive(dp);
+    if (vis) diveSounds(dp);
     const tg = smooth(0, 0.1, dp);
-    wkGateText.style.opacity = (1 - tg).toFixed(3);
+    wkGateText.style.opacity = gtCol.style.opacity = (1 - tg).toFixed(3);
     wkGateText.style.translate = `0 ${(-tg * 40).toFixed(1)}px`;
     if (!tunnelFail) {
-      wkHud.classList.toggle('on', tp > 0.075 && tp < 0.93 && hudIdx >= 0);
+      wkHud.classList.toggle('on', tp > 0.075 && tp < 0.925 && hudIdx >= 0);
       $('#hudBar').style.setProperty('--p', smooth(0.06, 0.92, tp).toFixed(4));
-      wkWhite.style.opacity = smooth(0.955, 0.995, tp).toFixed(3);
       if (tunnel) tunnel.setProgress(tp);
     }
     const inside = rel > -vh * 0.2 && rel < Wk.h - vh * 0.6;
-    dark = rel > -36 && rel < Wk.h - 36 && tp < 0.965;
+    dark = rel > -36 && rel < Wk.h - 36;
     const mood = inside && dp > 0.02 && tp < 0.96 ? 'tunnel' : 'paper';
     if (mood !== moodState) { moodState = mood; sound.setMood(mood); }
   }
   const hy = y + 36;
-  ['about', 'contact'].forEach(id => { const g = geo[id]; if (g && hy >= g.top && hy < g.top + g.h) dark = true; });
-  if (dark !== darkState) { darkState = dark; topBar.classList.toggle('on-dark', dark); snd.classList.toggle('on-dark', dark); cursor.classList.toggle('on-dark', dark); }
+  ['reel', 'about', 'services'].forEach(id => { const g = geo[id]; if (g && hy >= g.top && hy < g.top + g.h) dark = true; });
+  if (menu.classList.contains('open')) dark = true; // menyu foni qorong'i
+  if (dark !== darkState) { darkState = dark; topBar.classList.toggle('on-dark', dark); }
 
-  // 5. xizmatlar sahifalari
-  const pages = $('#pages').children;
-  for (let i = 0; i < pages.length; i++) {
-    const pg = pages[i], next = pages[i + 1];
-    let q = 0;
-    if (next) { const top = 96 + i * 14, nt = next.getBoundingClientRect().top; q = clamp(1 - (nt - top) / (vh * 0.9), 0, 1); }
-    pg.style.transform = q ? `scale(${(1 - q * 0.07).toFixed(4)})` : '';
-    pg.lastElementChild.style.opacity = (q * 0.28).toFixed(3);
+  // 5. xizmatlar: parda ochiladi, skroll panellarni almashtiradi
+  const Sv = geo.services;
+  if (Sv && y + vh > Sv.top && y < Sv.top + Sv.h) {
+    const inn = clamp((y - Sv.top + vh * 0.75) / (vh * 0.75), 0, 1), e = 1 - Math.pow(1 - inn, 2), n = folds.children.length;
+    if (vw > 820 && !reduce) for (let i = 0; i < n; i++) {
+      const el = folds.children[i], a = (1 - e) * 58 * (i % 2 ? -1 : 1);
+      el.style.transformOrigin = i % 2 ? '0% 50%' : '100% 50%';
+      el.style.transform = e < 1 ? `rotateY(${a.toFixed(2)}deg)` : '';
+    }
+    setFold(clamp(Math.floor((y - Sv.top) / Math.max(1, Sv.h - vh) * n), 0, n - 1));
   }
+  const Wy = geo.way, wl = $('#wayLine');
+  if (Wy && wl && y + vh > Wy.top && y < Wy.top + Wy.h) {
+    const r = wl.parentElement.getBoundingClientRect();
+    wl.style.setProperty('--p', clamp((vh * 0.88 - r.top) / (vh * 0.55), 0, 1).toFixed(4));
+  }
+  drawRoll(now, dt);
 }
 
 /* =====================================================================
@@ -692,12 +638,12 @@ document.addEventListener('click', e => {
 });
 function applyLang() {
   document.documentElement.lang = lang;
+  $('#reelNo').textContent = `${REEL.dur} ${T().sec}`;
   $$('[data-i]').forEach(el => { const v = T()[el.dataset.i]; if (typeof v === 'string') el.textContent = v; });
-  $$('[data-lang]').forEach(b => b.setAttribute('aria-current', b.dataset.lang === lang));
-  $('#ldCap').textContent = T().loading;
+  $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   sndVol.setAttribute('aria-label', T().volume);
   $$('[data-h]').forEach(el => { el.innerHTML = twoLine(T()[el.dataset.h]); });
-  renderHero(); renderAbout(); buildAI(); renderServices(); renderPlans(); renderContact(); renderMenu(); tickClock();
+  renderAbout(); buildAI(); renderServices(); renderPlans(); renderContact(); renderMenu();
   const c = curCh; curCh = -1; setChapter(Math.max(0, c));
   if (hudIdx >= 0) setHud(hudIdx);
   paintSound(); reveal();
@@ -709,6 +655,7 @@ chObs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting)
 $$('[data-ch]').forEach(s => chObs.observe(s));
 if (!('IntersectionObserver' in window)) setChapter(0);
 applyLang();
+initBrushFx({ sound });
 if (reduce) showWorksList();
 let rT;
 addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(measure, 150); });
@@ -717,4 +664,4 @@ if (document.fonts) document.fonts.ready.then(measure);
 requestAnimationFrame(frame);
 if (location.hash && document.getElementById(location.hash.slice(1))) setTimeout(() => { const el = document.getElementById(location.hash.slice(1)); goTo(el, { immediate: true }); }, 300);
 // tekshiruv uchun
-window.__af = { goTo, geo, sound, openPlayer, get tunnel() { return tunnel; }, get look() { return look; }, lenis };
+window.__af = { goTo, geo, sound, openPlayer, get tunnel() { return tunnel; }, get panda() { return panda; }, lenis };
