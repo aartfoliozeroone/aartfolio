@@ -4,6 +4,8 @@
 import Lenis from 'lenis';
 import { sound } from './sound.js';
 import { createInk } from './inkreveal.js';
+import { createSamurai } from './samurai.js';
+import { SAM_MARKS, SAM_TIP, SAM_CROP_S } from './samurai-path.js';
 import { initBrushFx, BRUSH_SEL } from './brushfx.js';
 import { PROFILE, WORKS, AIS, I18N, SITE_URL } from './data.js';
 
@@ -78,78 +80,41 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
    ===================================================================== */
 const loader = $('#loader');
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let loadP = 0, loadReady = false, drawP = -0.04, ink = null, inkState = 0, split = -1, ldReady = false, ldLast = performance.now();
+let loadReady = false, ldReady = false, ldShown = 0, sam = null, samDead = false, entered = false;
 function loadingDone() { loadReady = true; }
 Promise.all([
   document.fonts ? document.fonts.ready : Promise.resolve(),
   new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = innerWidth < 900 ? 'assets/img/panda-ink-s.webp' : 'assets/img/panda-ink.webp'; }),
-  new Promise(r => setTimeout(r, 1600)),
 ]).then(loadingDone);
 setTimeout(loadingDone, 6000);
-// siyoh rasm: enso -> qilichboz -> qilich -> tomchilar -> muhr
-const inkLayout = (w, h) => { const iw = Math.min(w * 0.92 / 0.72, h * 0.78 * 1.5), ih = iw / 1.5; return [(w - iw) / 2, h * 0.47 - ih / 2, iw, ih]; };
-const inkCut = (w, h) => { const k = 0.23, cy = h * 0.49; return [w * 1.04, cy + w * 0.54 * k, -w * 0.04, cy - w * 0.54 * k]; };
-createInk($('#ldCv'), {
-  img: innerWidth < 900 ? 'assets/img/ink-sword-s.webp' : 'assets/img/ink-sword.webp', tmap: 'assets/img/ink-sword-t.png',
-  paper: [0.89, 0.914, 0.886], imgPaper: [0.98, 0.976, 0.961], layout: inkLayout, cut: inkCut,
-}).then(k => { if (inkState) return; ink = k; inkState = 1; loader.classList.add('gl'); addEventListener('resize', () => { ink.resize(); ink.lp = NaN; }); })
-  .catch(e => { console.warn('ink', e); inkState = 2; loader.classList.add('nogl'); });
-// rasmni chizayotgan mo'yqalam: siyoh paydo bo'layotgan nuqtaga ergashadi
-const SWORD_PATH = [[0.5,0.1],[0.2,0.233],[0.186,0.278],[0.182,0.307],[0.176,0.381],[0.18,0.431],[0.195,0.503],[0.207,0.545],[0.229,0.606],[0.251,0.656],[0.274,0.695],[0.301,0.729],[0.331,0.762],[0.37,0.8],[0.395,0.824],[0.435,0.861],[0.473,0.88],[0.535,0.887],[0.572,0.88],[0.624,0.854],[0.669,0.815],[0.718,0.761],[0.744,0.715],[0.763,0.675],[0.807,0.57],[0.81,0.552],[0.792,0.384],[0.782,0.332],[0.752,0.276],[0.704,0.208],[0.66,0.179],[0.618,0.132],[0.565,0.088],[0.521,0.075],[0.487,0.072],[0.419,0.079],[0.386,0.09],[0.444,0.191],[0.467,0.23],[0.494,0.265],[0.488,0.282],[0.551,0.321],[0.58,0.331],[0.573,0.32],[0.573,0.32],[0.573,0.327],[0.571,0.353],[0.568,0.371],[0.564,0.389],[0.556,0.398],[0.544,0.398],[0.555,0.412],[0.569,0.428],[0.572,0.454],[0.565,0.467],[0.548,0.475],[0.53,0.476],[0.506,0.483],[0.501,0.495],[0.511,0.524],[0.525,0.554],[0.535,0.576],[0.528,0.569],[0.501,0.554],[0.445,0.538],[0.42,0.54],[0.43,0.568],[0.443,0.596],[0.466,0.648],[0.486,0.699],[0.49,0.736],[0.49,0.768],[0.494,0.785],[0.483,0.783],[0.481,0.803],[0.481,0.818],[0.484,0.825],[0.479,0.814],[0.477,0.814],[0.433,0.37],[0.403,0.265],[0.392,0.261],[0.334,0.244],[0.303,0.234],[0.251,0.214],[0.221,0.204],[0.318,0.323],[0.342,0.37],[0.46,0.469],[0.546,0.547],[0.595,0.59],[0.599,0.593]];
-const ldBrush = $('#ldBrush');
-const lb = { x: 0, y: 0, a: 0, on: 0 };
-function moveLdBrush(dt) {
-  const w = innerWidth, h = innerHeight, [x, y, iw, ih] = inkLayout(w, h);
-  const f = clamp(drawP, 0, 0.9) * 100, i = Math.min(SWORD_PATH.length - 2, Math.floor(f)), k = f - i;
-  const a = SWORD_PATH[i], b = SWORD_PATH[i + 1];
-  const tx0 = x + lerp(a[0], b[0], k) * iw, ty0 = y + lerp(a[1], b[1], k) * ih;
-  const first = lb.on === 0 && lb.x === 0, e = first ? 1 : 1 - Math.pow(0.00002, dt);
-  const vx = (tx0 - lb.x) * e; lb.x += vx; lb.y += (ty0 - lb.y) * e;
-  lb.a = lerp(lb.a, clamp(vx * 0.9, -16, 16), 0.12);
-  const done = drawP > 0.9;
-  lb.on = clamp(lb.on + dt * (done ? -2.2 : 2.5), 0, 1);
-  const lift = done ? (1 - lb.on) * 90 : 0;
-  ldBrush.style.opacity = lb.on.toFixed(3);
-  ldBrush.style.transform = `translate3d(${lb.x.toFixed(1)}px,${(lb.y - lift - ldBrush.offsetHeight).toFixed(1)}px,0) rotate(${(lb.a - lift * 0.08).toFixed(2)}deg)`;
-}
-setTimeout(() => { if (!inkState) { inkState = 2; loader.classList.add('nogl'); } }, 7000);
+// video 16:9; telefonda samuray kattaroq turadi, yon tomoni ekrandan chiqadi
+const samLayout = (w, h) => { const vh = w > h ? Math.max(h, w * 9 / 16) : Math.min(h * 0.66, w * 1.5), vw = vh * 16 / 9; return [(w - vw) / 2, w > h ? (h - vh) / 2 : h * 0.46 - vh / 2, vw, vh]; };
+createSamurai($('#ldCv'), { video: innerWidth < 700 ? 'media/samurai-s.mp4' : 'media/samurai.mp4', crop: innerWidth < 700 ? SAM_CROP_S : null, still: 'assets/img/samurai-still.webp', marks: SAM_MARKS, tip: SAM_TIP, layout: samLayout, calm: RM })
+  .then(k => { sam = k; loader.classList.add('gl'); addEventListener('resize', () => sam.resize()); })
+  .catch(e => { console.warn('samurai', e); samDead = true; loader.classList.add('nogl'); });
+setTimeout(() => { if (!sam) { samDead = true; loader.classList.add('nogl'); } }, 7000);
 (function loadTick(now) {
   now = now || performance.now();
-  const dt = Math.min(0.05, (now - ldLast) / 1000); ldLast = now;
-  const target = loadReady ? 100 : Math.min(90, loadP + 1.2);
-  loadP += (target - loadP) * (loadReady ? 0.16 : 0.05);
-  if (inkState) drawP = Math.min(loadReady ? 1.06 : 0.79, drawP + dt / (RM || inkState === 2 ? 0.6 : 3.4));
-  const shown = Math.max(0, Math.min(loadP, drawP * 100, 100));
-  if (!ldReady) $('#ldCount').textContent = Math.round(shown) + '%';
-  if (ink && !RM && (drawP < 1 || lb.on > 0)) moveLdBrush(dt);
-  if (ink && (drawP !== ink.lp || split !== ink.ls)) { ink.lp = drawP; ink.ls = split; ink.render(drawP, Math.max(0, split)); }
-  if (!ldReady && loadReady && drawP >= 1) { ldReady = true; loader.classList.add('ready'); }
-  if (split < 1) requestAnimationFrame(loadTick);
+  if (loader.classList.contains('gone')) return;
+  const target = samDead ? (loadReady ? 100 : 80) : (sam ? sam.come * 100 : 0) * (loadReady ? 1 : 0.9);
+  ldShown = Math.max(ldShown, Math.min(target, ldShown + 4));
+  if (!ldReady) $('#ldCount').textContent = Math.round(ldShown) + '%';
+  if (sam) sam.render(now);
+  if (!ldReady && loadReady && (samDead || (sam && sam.landed))) { ldReady = true; loader.classList.add('ready'); }
+  requestAnimationFrame(loadTick);
 })();
-let entered = false;
 function enterSite() { document.body.classList.remove('is-loading'); document.body.classList.add('entered'); pandaT = 0; if (lenis) lenis.start(); }
+const loaderGone = () => { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); };
 loader.addEventListener('click', e => {
   const b = e.target.closest('[data-enter]'); if (!b || entered) return;
-  entered = true; 
+  entered = true;
   const withSound = b.dataset.enter === 'sound';
   if (withSound) { sound.setOn(true); store.set('af8-snd', '1'); } else { store.set('af8-snd', '0'); paintSound(); }
   loader.classList.add('open');
-  if (ink && !RM) {
-    // qilich zarbasi qog'ozni kesadi, ikki bo'lak ajraladi
-    sound.slash();
-    const t0 = performance.now(); let torn = false;
-    split = 0;
-    (function cut(now) {
-      split = Math.min(1, (now - t0) / 1500);
-      if (!torn && split > 0.2) { torn = true; sound.tear(); enterSite(); }
-      if (split < 1) requestAnimationFrame(cut);
-      else { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); }
-    })(t0);
-  } else {
-    sound.slide();
-    setTimeout(enterSite, 120);
-    setTimeout(() => { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); }, 1200);
-    if (ink) { loader.style.transition = 'opacity .9s'; loader.style.opacity = '0'; }
+  if (sam && !RM) sam.slash({ onCut: () => sound.slash(), onOpen: () => { sound.tear(); enterSite(); }, onDone: loaderGone });
+  else {
+    sound.slide(); loader.style.transition = 'opacity .9s'; loader.style.opacity = '0';
+    setTimeout(enterSite, 120); setTimeout(loaderGone, 1000);
   }
 });
 // fokus loader ichida
@@ -163,7 +128,7 @@ const cover = $('#cover'), heroIn = $('#heroIn');
 let panda = null, pandaT = -1; // pandaT: kirgandan beri o'tgan vaqt
 const aim = { x: 0, y: 0, at: -1e9, idle: 0 };
 function pandaLayout(w, h) {
-  if (w <= 900) { // telefon: panda tepada, matn pastda
+  if (w <= 900 && h >= w) { // tik telefon: panda tepada, matn pastda
     const S = Math.min(w * 1.14, h * 0.53), x = (w - S) / 2 - S * 0.01, y = Math.max(8, 74 - S * 0.115), B = S * 1.42;
     return { p: [x, y, S], b: [x + S * 0.505 - B * 0.455, y + S * 0.99 - B, B], fade: (y + S * 0.94) / h };
   }
@@ -530,7 +495,7 @@ function drawRoll(now, dt) {
   if (rollOn && rollP < 1.1) rollP += dt / 7.5;
   const w = ctDraw.clientWidth, h = ctDraw.clientHeight, iw = w * rollRatio(), ih = iw / 3;
   const u = clamp((rollP - 0.05) / 0.9, 0, 1), pan = (iw - w) * smooth(0.12, 0.88, u);
-  roll.render(rollP, 0, now / 1000, smooth(0.95, 1.1, rollP), pan);
+  roll.render(rollP, now / 1000, smooth(0.95, 1.1, rollP), pan);
   // mo'yqalam uchi siyoh chegarasida yuqoriga-pastga yuradi
   const on = rollOn && rollP < 1.0;
   if (on) {

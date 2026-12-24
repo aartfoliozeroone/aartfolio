@@ -1,6 +1,5 @@
 // Siyoh bilan chizilib chiqadigan rasm (raw WebGL).
 // T-xarita: har piksel siyoh qachon tushishini bildiradi (0..1). Xarita bo'lmasa — chapdan o'ngga.
-// split > 0 bo'lsa: qilich zarbasi chizig'i bo'ylab qog'oz kesilib, ikki bo'lak ajraladi (loader uchun).
 
 const VS = `attribute vec2 a;uniform vec2 uRes;varying vec2 vP;
 void main(){vP=(a*.5+.5)*uRes;vP.y=uRes.y-vP.y;gl_Position=vec4(a,0.,1.);}`;
@@ -8,7 +7,7 @@ void main(){vP=(a*.5+.5)*uRes;vP.y=uRes.y-vP.y;gl_Position=vec4(a,0.,1.);}`;
 const FS = `precision highp float;
 varying vec2 vP;
 uniform vec2 uRes;uniform vec4 uRect;uniform sampler2D uImg,uTm;
-uniform float uP,uSplit,uHasT,uPaperOn,uDpr,uTime,uLive,uPan,uFeather;uniform vec3 uPaper,uImgPaper;uniform vec2 uC0,uC1;
+uniform float uP,uHasT,uPaperOn,uDpr,uTime,uLive,uPan,uFeather;uniform vec3 uPaper,uImgPaper;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p*=2.03;a*=.5;}return s;}
@@ -64,30 +63,7 @@ vec4 sheet(vec2 px){
   return vec4(col*al,al);
 }
 void main(){
-  vec2 px=vP;
-  if(uSplit<=0.){gl_FragColor=sheet(px);return;}
-  vec2 d=normalize(uC1-uC0),nr=vec2(-d.y,d.x);
-  float grow=smoothstep(0.,.22,uSplit);
-  float sp=smoothstep(.18,1.,uSplit);sp=sp*sp*(3.-2.*sp);
-  vec2 offA=(nr*uRes.y*.9+d*uRes.x*.07)*sp, offB=-offA;
-  vec4 c=vec4(0.);
-  vec2 sA=px-offA; float dA=dot(sA-uC0,nr);
-  vec2 sB=px-offB; float dB=dot(sB-uC0,nr);
-  if(dA>0.){c=sheet(sA);c.rgb*=1.-.22*(1.-smoothstep(0.,3.*uDpr,dA))*step(.001,sp);}
-  else if(dB<0.){c=sheet(sB);c.rgb*=1.-.22*(1.-smoothstep(0.,3.*uDpr,-dB))*step(.001,sp);}
-  // zarba chizig'i: o'ngdan chapga o'sadi
-  float L=length(uC1-uC0);
-  float t=dot(px-uC0,d)/L;
-  float dl=abs(dot(px-uC0,nr))/uDpr;
-  float vis=step(t,grow)*step(0.,t)*(1.-smoothstep(.55,1.,uSplit));
-  float taper=smoothstep(0.,.08,t)*smoothstep(0.,.1,grow-t+.02);
-  float core=1.-smoothstep(0.,1.6*taper+.2,dl);
-  float glow=exp(-dl*.22)*.55;
-  vec3 shu=vec3(.722,.196,.122);
-  c.rgb=mix(c.rgb,shu,clamp(core*vis,0.,1.));
-  c.rgb+=shu*glow*vis*taper*.6;
-  c.a=max(c.a,core*vis);
-  gl_FragColor=c;
+  gl_FragColor=sheet(vP);
 }`;
 
 function sh(gl, type, src) {
@@ -101,7 +77,7 @@ function loadImg(src) {
 
 /**
  * @param canvas
- * @param opts { img, tmap?, paper:[r,g,b] 0..1, imgPaper:[r,g,b], paperOn:boolean, layout(w,h)->[x,y,w,h] css px, cut(w,h)->[x0,y0,x1,y1] }
+ * @param opts { img, tmap?, paper:[r,g,b] 0..1, imgPaper:[r,g,b], paperOn:boolean, layout(w,h)->[x,y,w,h] css px }
  */
 export async function createInk(canvas, opts) {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
@@ -130,7 +106,7 @@ export async function createInk(canvas, opts) {
   gl.uniform1f(U('uPaperOn'), opts.paperOn === false ? 0 : 1);
   gl.uniform1f(U('uFeather'), opts.feather ? 1 : 0);
   const uTime = U('uTime'), uLive = U('uLive'), uPan = U('uPan');
-  const uRes = U('uRes'), uRect = U('uRect'), uP = U('uP'), uSplit = U('uSplit'), uC0 = U('uC0'), uC1 = U('uC1'), uDpr = U('uDpr');
+  const uRes = U('uRes'), uRect = U('uRect'), uP = U('uP'), uDpr = U('uDpr');
   let W = 1, H = 1, dpr = 1;
   function resize() {
     dpr = Math.min(devicePixelRatio || 1, 2);
@@ -140,15 +116,13 @@ export async function createInk(canvas, opts) {
     gl.uniform2f(uRes, W, H); gl.uniform1f(uDpr, dpr);
     const [x, y, w, h] = opts.layout(r.width, r.height);
     gl.uniform4f(uRect, x * dpr, y * dpr, w * dpr, h * dpr);
-    const c = opts.cut ? opts.cut(r.width, r.height) : [r.width, r.height * 0.6, 0, r.height * 0.4];
-    gl.uniform2f(uC0, c[0] * dpr, c[1] * dpr); gl.uniform2f(uC1, c[2] * dpr, c[3] * dpr);
   }
   resize();
   return {
     resize,
-    render(p, split = 0, time = 0, live = 0, pan = 0) {
+    render(p, time = 0, live = 0, pan = 0) {
       gl.uniform1f(uTime, time); gl.uniform1f(uLive, live); gl.uniform1f(uPan, pan * dpr);
-      gl.uniform1f(uP, p); gl.uniform1f(uSplit, split);
+      gl.uniform1f(uP, p);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },

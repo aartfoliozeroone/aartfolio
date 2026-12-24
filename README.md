@@ -6,7 +6,7 @@ Sayt: https://aartfoliozeroone.github.io/aartfolio/
 
 ## Bo'limlar
 
-1. **Kirish (loader)**: xitoy mo'yqalami halqa va qilichbozni chizadi, "Ovoz bilan" yoki "Ovozsiz" kirish.
+1. **Kirish (loader)**: siyoh samuray uzoqdan uchib keladi, katana o'ynatadi. "Ovoz bilan" yoki "Ovozsiz" bosilganda zarba beradi va sahifa katana uchi o'tgan chiziqdan kesilib ochiladi.
 2. **Bosh sahifa**: mo'yqalamda chizilib chiqadigan siyoh panda; tosh ustida bambuk yeydi, ko'zi va boshi kursorga (telefonda barmoqqa) ergashadi.
 3. **Men haqimda**: portret videosi (chapga va o'ngga qaraydi, yengil tabassum), matn so'zma-so'z ochiladi.
 4. **AI'dan so'rang**: siyoh bilan chizilgan figuralar, boshlari AI logolari. Hover qilinganda logo o'z rangiga kiradi, bosilganda o'sha AI ochiladi.
@@ -43,7 +43,8 @@ Keyin http://localhost:8080 ni oching. GitHub Pages tayyor `assets/js/` fayllari
 | `src/tunnel.js` | Ishlar spirali (Three.js, alohida yuklanadi) |
 | `src/dive.js` | Oy-darvoza va yo'lak sahnasi |
 | `src/panda.js` | Siyoh panda: chizilish, chaynash, kursorga qarash |
-| `src/inkreveal.js` | Siyoh bilan chizilish: loader va pastki surat |
+| `src/samurai.js`, `src/samurai-path.js` | Kirish: samuray videosi (`media/samurai*.mp4`), zarba chizig'i, qog'oz kesilishi |
+| `src/inkreveal.js` | Siyoh bilan chizilish: pastki surat |
 | `src/brushfx.js` | Bloklar ustida mo'yqalam chizig'i |
 | `src/sound.js` | Generativ ovoz effektlari va fon |
 
