@@ -1,24 +1,25 @@
 /* =====================================================================
-   ARTFOLIO v9 · sumi va shu — asosiy skript
+   ARTFOLIO v10 · bambuk va siyoh — asosiy skript
    ===================================================================== */
 import Lenis from 'lenis';
 import { sound } from './sound.js';
-import { createLook } from './look.js';
-import { PROFILE, MEDIA, CATS, WORKS, AIS, I18N, NUM_KANJI, SITE_URL } from './data.js';
+import { createInk } from './inkreveal.js';
+import { initBrushFx, BRUSH_SEL } from './brushfx.js';
+import { PROFILE, WORKS, AIS, I18N, SITE_URL } from './data.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const pad = n => String(n).padStart(2, '0');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-const KJ = i => NUM_KANJI[i] || String(i);
-const SV_K = ['映', '縦', '広', '動', '図'], PROC_K = ['案', '生', '編'], PLAN_K = ['初', '匠', '商'];
-const twoLine = s => { const [a, b] = String(s || '').split('|'); return b == null ? esc(a) : `<span class="l1">${esc(a)}</span><span class="l2">${esc(b)}</span>`; };
+// gʻ, oʻ: katta sarlavhada belgi harfga yaqin tursin
+const tx = s => esc(s).replace(/ʻ/g, '<span class="ap">ʻ</span>');
+const PROC_K = ['想', '生', '剪'];
+const twoLine = s => { const [a, b] = String(s || '').split('|'); return b == null ? tx(a) : `<span class="l1">${tx(a)}</span><span class="l2">${tx(b)}</span>`; };
 
 /* ---------------- til ---------------- */
 const LANGS = ['uz', 'en', 'ru'];
@@ -45,9 +46,9 @@ const snd = $('#snd'), sndBtn = $('#sndBtn'), sndVol = $('#sndVol');
 function paintSound() {
   snd.classList.toggle('is-on', sound.on);
   sndBtn.setAttribute('aria-pressed', sound.on);
-  $('#sndT').textContent = sound.on ? T().soundOn : T().soundOff;
+  sndBtn.setAttribute('aria-label', sound.on ? T().soundOn : T().soundOff);
   const v = Math.round(sound.volume * 100);
-  sndVol.value = v; sndVol.style.setProperty('--v', v + '%'); $('#sndPct').textContent = v;
+  sndVol.value = v; sndVol.style.setProperty('--v', v + '%');
   sndVol.setAttribute('aria-valuetext', v + '%');
 }
 sound.listeners.add(paintSound);
@@ -63,8 +64,8 @@ document.addEventListener('visibilitychange', () => sound.suspend(document.hidde
 // interfeys effektlari
 document.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse') return;
-  const el = e.target.closest('a,button,.fig,[role=button]');
-  if (el && !el.contains(e.relatedTarget)) sound.hover();
+  const el = e.target.closest('a,button,.fig,.fold,[role=button]');
+  if (el && !el.contains(e.relatedTarget) && !el.matches(BRUSH_SEL)) sound.hover();
 });
 document.addEventListener('click', e => { if (e.target.closest('a,button') && !e.target.closest('#sndBtn,.ld-btn,.fig')) sound.click(); });
 
@@ -76,33 +77,80 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
    0. KIRISH
    ===================================================================== */
 const loader = $('#loader');
-let loadP = 0, loadReady = false;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let loadP = 0, loadReady = false, drawP = -0.04, ink = null, inkState = 0, split = -1, ldReady = false, ldLast = performance.now();
 function loadingDone() { loadReady = true; }
 Promise.all([
   document.fonts ? document.fonts.ready : Promise.resolve(),
-  new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = 'assets/img/me.webp'; }),
+  new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = innerWidth < 900 ? 'assets/img/hero-panda-s.webp' : 'assets/img/hero-panda.webp'; }),
   new Promise(r => setTimeout(r, 1600)),
 ]).then(loadingDone);
 setTimeout(loadingDone, 6000);
-(function loadTick() {
+// siyoh rasm: enso -> qilichboz -> qilich -> tomchilar -> muhr
+const inkLayout = (w, h) => { const iw = Math.min(w * 0.92 / 0.72, h * 0.78 * 1.5), ih = iw / 1.5; return [(w - iw) / 2, h * 0.47 - ih / 2, iw, ih]; };
+const inkCut = (w, h) => { const k = 0.23, cy = h * 0.49; return [w * 1.04, cy + w * 0.54 * k, -w * 0.04, cy - w * 0.54 * k]; };
+createInk($('#ldCv'), {
+  img: innerWidth < 900 ? 'assets/img/ink-sword-s.webp' : 'assets/img/ink-sword.webp', tmap: 'assets/img/ink-sword-t.png',
+  paper: [0.89, 0.914, 0.886], imgPaper: [0.98, 0.976, 0.961], layout: inkLayout, cut: inkCut,
+}).then(k => { if (inkState) return; ink = k; inkState = 1; loader.classList.add('gl'); addEventListener('resize', () => { ink.resize(); ink.lp = NaN; }); })
+  .catch(e => { console.warn('ink', e); inkState = 2; loader.classList.add('nogl'); });
+// rasmni chizayotgan mo'yqalam: siyoh paydo bo'layotgan nuqtaga ergashadi
+const SWORD_PATH = [[0.5,0.1],[0.2,0.233],[0.186,0.278],[0.182,0.307],[0.176,0.381],[0.18,0.431],[0.195,0.503],[0.207,0.545],[0.229,0.606],[0.251,0.656],[0.274,0.695],[0.301,0.729],[0.331,0.762],[0.37,0.8],[0.395,0.824],[0.435,0.861],[0.473,0.88],[0.535,0.887],[0.572,0.88],[0.624,0.854],[0.669,0.815],[0.718,0.761],[0.744,0.715],[0.763,0.675],[0.807,0.57],[0.81,0.552],[0.792,0.384],[0.782,0.332],[0.752,0.276],[0.704,0.208],[0.66,0.179],[0.618,0.132],[0.565,0.088],[0.521,0.075],[0.487,0.072],[0.419,0.079],[0.386,0.09],[0.444,0.191],[0.467,0.23],[0.494,0.265],[0.488,0.282],[0.551,0.321],[0.58,0.331],[0.573,0.32],[0.573,0.32],[0.573,0.327],[0.571,0.353],[0.568,0.371],[0.564,0.389],[0.556,0.398],[0.544,0.398],[0.555,0.412],[0.569,0.428],[0.572,0.454],[0.565,0.467],[0.548,0.475],[0.53,0.476],[0.506,0.483],[0.501,0.495],[0.511,0.524],[0.525,0.554],[0.535,0.576],[0.528,0.569],[0.501,0.554],[0.445,0.538],[0.42,0.54],[0.43,0.568],[0.443,0.596],[0.466,0.648],[0.486,0.699],[0.49,0.736],[0.49,0.768],[0.494,0.785],[0.483,0.783],[0.481,0.803],[0.481,0.818],[0.484,0.825],[0.479,0.814],[0.477,0.814],[0.433,0.37],[0.403,0.265],[0.392,0.261],[0.334,0.244],[0.303,0.234],[0.251,0.214],[0.221,0.204],[0.318,0.323],[0.342,0.37],[0.46,0.469],[0.546,0.547],[0.595,0.59],[0.599,0.593]];
+const ldBrush = $('#ldBrush');
+const lb = { x: 0, y: 0, a: 0, on: 0 };
+function moveLdBrush(dt) {
+  const w = innerWidth, h = innerHeight, [x, y, iw, ih] = inkLayout(w, h);
+  const f = clamp(drawP, 0, 0.9) * 100, i = Math.min(SWORD_PATH.length - 2, Math.floor(f)), k = f - i;
+  const a = SWORD_PATH[i], b = SWORD_PATH[i + 1];
+  const tx0 = x + lerp(a[0], b[0], k) * iw, ty0 = y + lerp(a[1], b[1], k) * ih;
+  const first = lb.on === 0 && lb.x === 0, e = first ? 1 : 1 - Math.pow(0.00002, dt);
+  const vx = (tx0 - lb.x) * e; lb.x += vx; lb.y += (ty0 - lb.y) * e;
+  lb.a = lerp(lb.a, clamp(vx * 0.9, -16, 16), 0.12);
+  const done = drawP > 0.9;
+  lb.on = clamp(lb.on + dt * (done ? -2.2 : 2.5), 0, 1);
+  const lift = done ? (1 - lb.on) * 90 : 0;
+  ldBrush.style.opacity = lb.on.toFixed(3);
+  ldBrush.style.transform = `translate3d(${lb.x.toFixed(1)}px,${(lb.y - lift - ldBrush.offsetHeight).toFixed(1)}px,0) rotate(${(lb.a - lift * 0.08).toFixed(2)}deg)`;
+}
+setTimeout(() => { if (!inkState) { inkState = 2; loader.classList.add('nogl'); } }, 7000);
+(function loadTick(now) {
+  now = now || performance.now();
+  const dt = Math.min(0.05, (now - ldLast) / 1000); ldLast = now;
   const target = loadReady ? 100 : Math.min(90, loadP + 1.2);
   loadP += (target - loadP) * (loadReady ? 0.16 : 0.05);
-  const v = Math.round(loadP);
-  $('#ldCount').textContent = v;
-  $('#ldKFill').style.setProperty('--p', loadP.toFixed(1) + '%');
-  $('#ldBar').style.setProperty('--p', (loadP / 100).toFixed(4));
-  if (loadP > 99.4) { loader.classList.add('ready'); $('#ldCount').textContent = '100'; $('#ldKFill').style.setProperty('--p', '100%'); return; }
-  requestAnimationFrame(loadTick);
+  if (inkState) drawP = Math.min(loadReady ? 1.06 : 0.79, drawP + dt / (RM || inkState === 2 ? 0.6 : 3.4));
+  const shown = Math.max(0, Math.min(loadP, drawP * 100, 100));
+  if (!ldReady) $('#ldCount').textContent = Math.round(shown) + '%';
+  if (ink && !RM && (drawP < 1 || lb.on > 0)) moveLdBrush(dt);
+  if (ink && (drawP !== ink.lp || split !== ink.ls)) { ink.lp = drawP; ink.ls = split; ink.render(drawP, Math.max(0, split)); }
+  if (!ldReady && loadReady && drawP >= 1) { ldReady = true; loader.classList.add('ready'); }
+  if (split < 1) requestAnimationFrame(loadTick);
 })();
 let entered = false;
+function enterSite() { document.body.classList.remove('is-loading'); document.body.classList.add('entered'); if (lenis) lenis.start(); }
 loader.addEventListener('click', e => {
   const b = e.target.closest('[data-enter]'); if (!b || entered) return;
-  entered = true;
+  entered = true; setTimeout(heroVideo, 900);
   const withSound = b.dataset.enter === 'sound';
   if (withSound) { sound.setOn(true); store.set('af8-snd', '1'); } else { store.set('af8-snd', '0'); paintSound(); }
-  sound.stamp();
-  setTimeout(() => { loader.classList.add('open'); sound.slide(); document.body.classList.remove('is-loading'); document.body.classList.add('entered'); if (lenis) lenis.start(); reelStart(); }, 180);
-  setTimeout(() => { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); }, 1700);
+  loader.classList.add('open');
+  if (ink && !RM) {
+    // qilich zarbasi qog'ozni kesadi, ikki bo'lak ajraladi
+    sound.slash();
+    const t0 = performance.now(); let torn = false;
+    split = 0;
+    (function cut(now) {
+      split = Math.min(1, (now - t0) / 1500);
+      if (!torn && split > 0.2) { torn = true; sound.tear(); enterSite(); }
+      if (split < 1) requestAnimationFrame(cut);
+      else { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); }
+    })(t0);
+  } else {
+    sound.slide();
+    setTimeout(enterSite, 120);
+    setTimeout(() => { loader.classList.add('gone'); loader.setAttribute('aria-hidden', 'true'); }, 1200);
+    if (ink) { loader.style.transition = 'opacity .9s'; loader.style.opacity = '0'; }
+  }
 });
 // fokus loader ichida
 
@@ -110,72 +158,49 @@ loader.addEventListener('click', e => {
 /* =====================================================================
    1. MUQOVA
    ===================================================================== */
-const cover = $('#cover'), heroIn = $('#heroIn'), reel = $('#reel'), reelIn = $('#reelIn'), reelV = $('#reelV'), reelWipe = $('#reelWipe'), hwT = $('#hwT');
-const REEL = ['samurai', 'dragon', 'archer', 'last-samurai'].map(id => WORKS.findIndex(w => w.id === id)).filter(i => i >= 0);
-let reelI = 0, reelTimer = 0, reelOn = false;
-hwT.innerHTML = [...PROFILE.name.toUpperCase()].map((c, i) => `<i style="--i:${i}">${esc(c)}</i>`).join('') + `<i class="hw-dot" style="--i:${PROFILE.name.length}"></i>`;
-reel.dataset.cursor = 'watch';
-function reelSet(k, instant) {
-  reelI = (k + REEL.length) % REEL.length;
-  const w = WORKS[REEL[reelI]];
-  const swap = () => {
-    reelV.poster = w.poster; reelV.src = w.video; reelV.currentTime = 0;
-    if (reelOn) reelV.play().catch(() => {});
-    $('#reelNo').textContent = `${pad(reelI + 1)} / ${pad(REEL.length)}`;
-    $('#reelT').textContent = tr(w.t);
-  };
-  if (instant || reduce) { swap(); return; }
-  reelWipe.animate([{ transform: 'scaleY(0)', transformOrigin: 'bottom' }, { transform: 'scaleY(1)', transformOrigin: 'bottom' }], { duration: 480, easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards' }).onfinish = () => {
-    swap();
-    reelWipe.animate([{ transform: 'scaleY(1)', transformOrigin: 'top' }, { transform: 'scaleY(0)', transformOrigin: 'top' }], { duration: 560, easing: 'cubic-bezier(.76,0,.24,1)', fill: 'forwards' });
-  };
+const cover = $('#cover'), heroIn = $('#heroIn');
+/* panda sahnasi: shamol, soy, chaynash (WebGL); bo'lmasa — oddiy surat */
+let stage = null, stageOn = true;
+if (!reduce) {
+  import('./stage.js').then(m => m.createStage($('#heroCv'), { img: innerWidth < 900 ? 'assets/img/hero-panda-s.webp' : 'assets/img/hero-panda.webp', map: 'assets/img/panda-wind.png', mouth: [0.706, 0.39], head: [0.742, 0.29], focusX: innerWidth < 900 ? 0.73 : 0.66 }))
+    .then(s => { if (s) { stage = s; $('#heroBg').classList.add('gl'); } })
+    .catch(e => console.warn('stage', e));
 }
-function reelStart() { reelOn = true; reelV.play().catch(() => {}); clearInterval(reelTimer); reelTimer = setInterval(() => { if (reelOn && !document.hidden) { reelSet(reelI + 1); sound.tick(); } }, 5200); }
-function reelStop() { reelOn = false; reelV.pause(); clearInterval(reelTimer); }
-reelSet(0, true);
-reel.addEventListener('click', () => openPlayer(REEL[reelI]));
-function fitText(el, frac = 1) {
-  const box = el.parentElement, cs = getComputedStyle(box);
-  const avail = (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * frac;
-  el.style.fontSize = '100px';
-  const nat = el.scrollWidth;
-  if (nat > 0) el.style.fontSize = (100 * avail / nat).toFixed(2) + 'px';
-}
-function fitWord() { fitText(hwT, 0.995); fitText($('#ctWord'), 0.99); }
-function renderHero() {
-  const t = T();
-  $('#heroH').innerHTML = t.heroH.map((l, i) => `<span${i === 0 ? ' class="l1"' : ''}><span${i === 2 ? ' class="blk"' : ''}>${esc(l)}</span></span>`).join('');
-  $('#heroH').setAttribute('aria-label', `${PROFILE.name} — ${t.heroH.join(' ')}`);
-  $('#heroTags').innerHTML = t.heroTags.map(x => `<span>${esc(x)}</span>`).join('');
-  $('#reelT').textContent = tr(WORKS[REEL[reelI]].t);
-}
-
+// tushayotgan bambuk barglari
+$('#heroLeaves').innerHTML = Array.from({ length: 9 }, (_, i) => `<i style="--x:${(7 + i * 11 + (i % 3) * 4) % 96}%;--d:${9 + (i % 4) * 3.5}s;--dl:${-(i * 2.3).toFixed(1)}s;--s:${0.6 + (i % 3) * 0.35};--b:${i % 3 === 2 ? 2.5 : 0}px"></i>`).join('');
 /* =====================================================================
    2. MEN HAQIMDA
    ===================================================================== */
-const abBig = $('#abBig'), abMe = $('#abMe');
+/* panda videosi: kirgandan keyin yuklanadi, tayyor bo'lguncha jonlantirilgan rasm turadi */
+const heroVid = $('#heroVid');
+let heroPlays = false;
+const saveData = navigator.connection && navigator.connection.saveData;
+function heroVideo() {
+  if (reduce || saveData || heroVid.src) return;
+  heroVid.addEventListener('playing', () => { heroPlays = true; $('#heroBg').classList.add('vid'); }, { once: true });
+  heroVid.src = innerWidth < 900 ? 'media/panda-s.mp4' : 'media/panda.mp4';
+  heroVid.play().catch(() => {});
+}
+
+const abBig = $('#abBig'), abVid = $('#abVid');
 function renderAbout() {
-  const t = T(), hl = { uz: ['abdulhamid.', 'kinoga'], en: ['abdulhamid.', 'cinema'], ru: ['абдулхамид.', 'кино'] }[lang];
-  abBig.innerHTML = t.aboutBig.split(/\s+/).map(w => `<span class="w${hl.some(h => w.toLowerCase().startsWith(h)) ? ' red' : ''}">${esc(w)}</span>`).join(' ');
-  $('#abHi').innerHTML = `${esc(t.aboutHi)}<b>${esc(lang === 'ru' ? 'Абдулхамид' : PROFILE.name)}</b>`;
-  $('#abChips').innerHTML = t.aboutChips.map(x => `<span>${esc(x)}</span>`).join('') + `<span>${esc(lang === 'uz' ? `${PROFILE.since}-${t.since}` : `${t.since} ${PROFILE.since}`)}</span>`;
+  const t = T();
+  abBig.innerHTML = t.aboutBig.split(/\s+/).map(w => `<span class="w${t.aboutKey.some(h => w.toLowerCase().startsWith(h)) ? ' key' : ''}">${tx(w)}</span>`).join(' ');
   const years = new Date().getFullYear() - PROFILE.since;
-  $('#abNums').innerHTML = [[WORKS.length, '+', t.nWorks, '作'], [years, '', t.nYears, '年'], [PROFILE.skills.length, '', t.nTools, '具']]
-    .map(([v, s, l, k]) => `<div><dt><span data-count="${v}">0</span>${s}<small>${k}</small></dt><dd>${esc(l)}</dd></div>`).join('');
-  $('#abTools').innerHTML = PROFILE.skills.map(s => `<li>${esc(s)}</li>`).join('');
+  $('#abNums').innerHTML = [[WORKS.length, '+', t.nWorks], [years, '', t.nYears]]
+    .map(([v, s, l]) => `<div><dt><span data-count="${v}">0</span>${s}</dt><dd>${esc(l)}</dd></div>`).join('');
+  $('#abTools').innerHTML = `${esc(t.tools)} <b>${PROFILE.skills.map(esc).join(', ')}</b>`;
 }
-let look = null, lookFade = 0;
-const lookM = { x: 0, y: 0, tx: 0, ty: 0 };
-if (!reduce) {
-  createLook($('#meCv'), { img: 'assets/img/me.webp', depth: 'assets/img/me-depth.png', heightFrac: 0.9 })
-    .then(l => { if (l) { look = l; abMe.classList.add('gl'); } })
-    .catch(e => console.warn('look', e));
-}
+/* portret videosi: ko'ringanda o'ynaydi, ko'rinmasa to'xtaydi */
+new IntersectionObserver(es => es.forEach(en => {
+  if (en.isIntersecting) { if (!abVid.src) abVid.src = innerWidth < 700 ? 'media/portrait-s.mp4' : 'media/portrait.mp4'; if (!reduce) abVid.play().catch(() => {}); }
+  else abVid.pause();
+}), { rootMargin: '30% 0px' }).observe($('#abMe'));
 
 /* =====================================================================
    3. AI USTOZLAR
    ===================================================================== */
-const aiSec = $('#ai'), aiTrack = $('#aiTrack'), aiTitle = $('#aiTitle'), aiLand = $('#aiLand');
+const aiSec = $('#ai'), aiTrack = $('#aiTrack'), aiLand = $('#aiLand');
 function aiUrl(a) {
   const q = encodeURIComponent(T().askPrompt.replace('{url}', SITE_URL));
   return a.url(q);
@@ -199,20 +224,19 @@ function buildAI() {
           <span class="hd-ink hd-mask" style="-webkit-mask-image:url(${logo});mask-image:url(${logo})"></span>${col}
         </span>
       </div></div>
-      <span class="fig-ask" aria-hidden="true"><span>${esc(askLabel(a))}</span><i><svg><use href="#arr"/></svg></i></span>
-      <span class="fig-cap"><span class="seal">${KJ(i + 1)}</span>${esc(a.name)}<em>${esc(a.ask ? (lang === 'ru' ? 'чат' : lang === 'en' ? 'chat' : 'suhbat') : (lang === 'ru' ? 'инструмент' : lang === 'en' ? 'tool' : 'vosita'))}</em></span>
+      <span class="fig-ask btn sm" aria-hidden="true"><span>${esc(askLabel(a))}</span></span>
+      <span class="fig-cap">${esc(a.name)}</span>
     </a>`;
-  }).join('') + `<div class="ai-end"><b>問</b><span>${esc(lang === 'uz' ? "Har bir javob — yangi gʻoya." : lang === 'ru' ? 'Каждый ответ — новая идея.' : 'Every answer is a new idea.')}</span></div>`;
+  }).join('');
   $$('.fig', aiTrack).forEach((el, i) => {
     el.addEventListener('pointerenter', () => { sound.brush(); sound.chime(); });
     el.addEventListener('click', () => sound.bell(69 + i * 2, 0.08));
   });
-  aiTitle.innerHTML = twoLine(T().aiTitle);
   layoutAI();
 }
 let aiDist = 0;
 function layoutAI() {
-  aiDist = Math.max(0, aiTrack.scrollWidth - innerWidth + 40);
+  aiDist = Math.max(0, aiTrack.scrollWidth - innerWidth + innerWidth * 0.04);
   aiSec.style.setProperty('--h', (aiDist + innerHeight * 1.25) + 'px');
   $$('.fig-art', aiTrack).forEach(art => {
     const W = art.clientWidth, H = art.clientHeight, st = art.firstElementChild;
@@ -224,7 +248,7 @@ function layoutAI() {
 /* =====================================================================
    4. ISHLAR — darvoza va tuynuk
    ===================================================================== */
-const works = $('#works'), wkGate = $('#wkGate'), wkGateText = $('.wk-gate-text'), wkHud = $('#wkHud'), wkWhite = $('#wkWhite');
+const works = $('#works'), wkGate = $('#wkGate'), wkGateText = $('.wk-gate-text'), gtCol = $('.gt-col'), wkHud = $('#wkHud');
 let tunnel = null, tunnelLoading = false, tunnelFail = false;
 const WSPAN = 48; // har bir ish uchun vh
 const DV_VH = 260; // darvozalardan o'tish uchun vh
@@ -233,7 +257,7 @@ function showWorksList() {
   tunnelFail = true;
   $('#tunnel').hidden = true;
   const list = $('#wkList'); list.hidden = false;
-  list.innerHTML = `<p style="grid-column:1/-1;color:#cfc6b4;margin:0">${esc(T().noWebgl)}</p>` + WORKS.map((w, i) => `<button data-open="${i}"><img src="${esc(w.poster)}" alt="" loading="lazy"><span>${KJ(i + 1)} · ${esc(tr(w.t))}</span></button>`).join('');
+  list.innerHTML = `<p style="grid-column:1/-1;margin:0">${esc(T().noWebgl)}</p>` + WORKS.map((w, i) => `<button data-open="${i}"><img src="${esc(w.poster)}" alt="" loading="lazy"><span>${esc(tr(w.t))}</span></button>`).join('');
   works.style.setProperty('--h', worksHeight()); measure();
 }
 $('#wkList').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openPlayer(+b.dataset.open); });
@@ -246,8 +270,9 @@ async function loadTunnel() {
     tunnel = mod.createTunnel({
       canvas: $('#tunnel'), works: WORKS,
       onFocus: i => setHud(i), onHover: i => { setCursorLabel(i >= 0 ? T().watch : ''); if (i >= 0) sound.hover(); }, onOpen: i => openPlayer(i),
+      onDiveReady: () => works.classList.add('gl-ready'),
     });
-    tunnel.setProgress(worksP); tunnel.jump(worksP);
+    tunnel.jump(worksP, diveP);
     if (worksVisible) tunnel.setActive(true);
   } catch (e) { console.warn('tunnel', e); showWorksList(); }
   tunnelLoading = false;
@@ -257,138 +282,64 @@ function setHud(i) {
   hudIdx = i;
   if (i < 0) return;
   const w = WORKS[i];
-  $('#hudK').textContent = pad(i + 1);
-  $('#hudNo').textContent = `${pad(i + 1)} / ${pad(WORKS.length)}`;
-  $('#hudT').innerHTML = `<span>${esc(tr(w.t))}</span>`;
-  $('#hudM').innerHTML = `<span>${esc(tr(CATS[w.cat]))}</span><span>${w.dur} ${esc(T().sec)}</span>`;
+  $('#hudNo').innerHTML = `<span>${i + 1} / ${WORKS.length}</span><span>${w.dur} ${esc(T().sec)}</span>`;
+  $('#hudT').innerHTML = `<span>${tx(tr(w.t))}</span>`;
   sound.tick();
 }
 $('#hudWatch').addEventListener('click', () => { if (hudIdx >= 0) openPlayer(hudIdx); });
-let worksVisible = false, worksP = 0;
+let worksVisible = false, worksP = 0, diveP = 0;
 new IntersectionObserver(es => es.forEach(en => {
   worksVisible = en.isIntersecting;
-  if (en.isIntersecting) loadTunnel();
+  if (en.isIntersecting) { loadTunnel(); setTimeout(() => wkGateText.classList.add('gt-in'), 350); }
   if (tunnel) tunnel.setActive(en.isIntersecting);
 }), { rootMargin: '60% 0px 60% 0px' }).observe(works);
 // erta yuklash
 setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(loadTunnel, { timeout: 4000 }); else loadTunnel(); }, 2500);
 
-/* ---------------------------------------------------------------------
-   4a. SAROY DARVOZALARI — fotorealistik plitalar orqali sho'ng'ish.
-   Har bir plita o'z chuqurligida (D) turadi: ko'rinadigan masshtab
-   A = b·D/(D−z), z — kamera. Teshik (eshik) ekranni qoplaganda plita
-   eriydi va keyingisi ochiladi. Oxirgi eshik ortida — ishlar spirali.
-   --------------------------------------------------------------------- */
-const PW = 1536, PH = 1024;
-const DIVE = [ // oldindan orqaga; teshik chegaralari rasm ulushida
-  { el: $('[data-pl=gate]'), D: 1.0, cx: .4992, cy: .7352, x0: .4395, x1: .5586, y0: .5908, fs: .42, fe: .92 },
-  { el: $('[data-pl=moon]'), D: 1.75, cx: .4972, cy: .5567, x0: .3737, x1: .6211, y0: .3740, fs: .40, fe: .9 },
-  { el: $('[data-pl=hall]'), D: 2.6, cx: .4938, cy: .5658, x0: .4792, x1: .5085, y0: .5293, fsB: 1.7, feB: 3.1 }, // eshik juda kichik: o'zining masshtabiga nisbatan eriydi
-];
-const dvHaze = $$('.dv-haze'); // [yo'lak oldida, oy-darvoza oldida]
-const dvSnow = $('#dvSnow'), dvCtx = dvSnow.getContext('2d');
-const dvL = { Vx: 0, Vy: 0, zEnd: 1, f: 1, dpr: 1, ok: false };
-function layoutDive() {
-  const W = innerWidth, H = innerHeight, s0 = Math.max(W / PW, H / PH);
-  const g = DIVE[0];
-  dvL.Vx = W / 2;
-  dvL.Vy = clamp((H - PH * s0) / 2 + g.cy * PH * s0, H * 0.52, H * 0.8);
-  const { Vx, Vy } = dvL;
-  const cover = k => Math.max(Vx / (k.cx * PW), (W - Vx) / ((1 - k.cx) * PW), Vy / (k.cy * PH), (H - Vy) / ((1 - k.cy) * PH)) * 1.04;
-  const fill = k => Math.max(Vx / ((k.cx - k.x0) * PW), (W - Vx) / ((k.x1 - k.cx) * PW), Vy / ((k.cy - k.y0) * PH));
-  DIVE.forEach((k, i) => {
-    k.F = fill(k);
-    if (i === 0) k.b = cover(k);
-    else {
-      // oldingi plita eriy boshlaganda bu plita ekranni to'liq qoplashi kerak
-      const p = DIVE[i - 1], zs = p.D * (1 - p.b / p.FS);
-      k.b = Math.max(cover(k) * (k.D - zs) / k.D, cover(k) * 0.55);
-    }
-    k.FS = k.fsB ? k.fsB * k.b : k.fs * k.F;
-    k.FE = k.feB ? k.feB * k.b : k.fe * k.F;
-  });
-  const h = DIVE[2];
-  dvL.zEnd = h.D * (1 - h.b / h.FE);
-  dvL.f = H * 0.9;
-  const dpr = Math.min(devicePixelRatio || 1, 1.5);
-  dvSnow.width = Math.round(W * dpr); dvSnow.height = Math.round(H * dpr); dvL.dpr = dpr;
-  dvL.ok = true;
+/* 4a. Darvoza va yo'lak endi WebGL ichida (dive.js). DOM'da faqat zaxira surat
+   va matn qoladi: WebGL tayyor bo'lgach surat yashiriladi. */
+let dvGate = 0; // 0: darvoza oldida, 1: darvozadan o'tdik, 2: portalda
+function diveSounds(dp) {
+  const st = dp < 0.28 ? 0 : dp < 0.97 ? 1 : 2;
+  if (st > dvGate) { if (st === 1) sound.gate(); else { sound.gate(); sound.whoosh(true); } }
+  dvGate = st;
 }
-const FLAKES = Array.from({ length: matchMedia('(max-width: 760px)').matches ? 110 : 220 }, () => ({ x: 0, y: 0, d: 0, ph: Math.random() * 6.28, born: false }));
-function spawnFlake(fl, far) {
-  const W = innerWidth, H = innerHeight;
-  fl.d = far ? 1.05 + Math.random() * 0.25 : 0.08 + Math.random() * 1.2;
-  fl.x = (Math.random() - 0.5) * (W / dvL.f) * fl.d * 1.5;
-  fl.y = (Math.random() - 0.5) * (H / dvL.f) * fl.d * 1.5;
-  fl.born = true;
-}
-let dvZ = 0, dvPassed = -1;
-function renderDive(dp, dt, now) {
-  if (!dvL.ok) layoutDive();
-  const z = dp * dvL.zEnd, dz = z - dvZ; dvZ = z;
-  const mx = mouse.snx, my = mouse.sny;
-  DIVE.forEach((k, i) => {
-    const gap = k.D - z;
-    if (gap <= 0.02) { k.el.style.opacity = 0; k.el.style.visibility = 'hidden'; return; }
-    const A = k.b * k.D / gap;
-    const op = 1 - smooth(k.FS, k.FE, A);
-    const par = Math.min(40, 12 / gap);
-    const tx = dvL.Vx - k.cx * PW * A - mx * par, ty = dvL.Vy - k.cy * PH * A - my * par * 0.6;
-    k.el.style.opacity = op.toFixed(3);
-    k.el.style.visibility = op < 0.003 ? 'hidden' : 'visible';
-    if (op >= 0.003) k.el.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0) scale(${A.toFixed(4)})`;
-    if (op < 0.6 && dvPassed < i) { dvPassed = i; sound.gate(); }
-  });
-  if (z < 0.05) dvPassed = -1;
-  dvHaze[1].style.opacity = (0.36 * (1 - smooth(DIVE[0].D * 0.55, DIVE[1].D * 0.8, z))).toFixed(3);
-  dvHaze[0].style.opacity = (0.3 * (1 - smooth(DIVE[1].D * 0.75, DIVE[2].D * 0.85, z))).toFixed(3);
-
-  // qor: kamera bilan birga oldinga uchamiz
-  const W = innerWidth, H = innerHeight, c = dvCtx, dpr = dvL.dpr, t = now / 1000;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, W, H);
-  c.fillStyle = '#eef2f8';
-  const fade = 1 - smooth(0.9, 1, dp);
-  for (const fl of FLAKES) {
-    if (!fl.born) spawnFlake(fl, false);
-    fl.d -= dz * 1.6;
-    fl.y += 0.045 * dt; fl.x += Math.sin(t * 0.7 + fl.ph) * 0.012 * dt;
-    if (fl.d < 0.06) spawnFlake(fl, true);
-    else if (fl.d > 1.45) spawnFlake(fl, false);
-    const sx = dvL.Vx + (fl.x - mx * 0.02 / fl.d) / fl.d * dvL.f, sy = H * 0.45 + fl.y / fl.d * dvL.f;
-    if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) { if (sy > H + 20) spawnFlake(fl, false); continue; }
-    const r = clamp(0.9 / fl.d, 0.6, 7);
-    const a = smooth(1.3, 1.0, fl.d) * smooth(0.06, 0.16, fl.d) * (fl.d < 0.25 ? 0.45 : 0.85) * fade;
-    if (a < 0.02) continue;
-    c.globalAlpha = a;
-    c.beginPath(); c.arc(sx, sy, r, 0, 6.2832); c.fill();
-  }
-  c.globalAlpha = 1;
-}
-addEventListener('resize', () => { dvL.ok = false; });
 
 /* =====================================================================
    5–7. XIZMATLAR, YO'L, PAKETLAR, ALOQA
    ===================================================================== */
+const folds = $('#folds'), svSec = $('#services');
+let fold = -1;
 function renderServices() {
   const t = T();
-  $('#pages').innerHTML = t.services.map(([title, desc, wid], i) => {
+  folds.innerHTML = t.services.map(([title, desc, wid], i) => {
     const w = WORKS.find(x => x.id === wid) || WORKS[i];
-    return `<article class="page" style="--i:${i}"><p class="pg-k">${SV_K[i] || KJ(i + 1)}</p>
-      <div class="pg-body"><span class="pg-no">${pad(i + 1)} — ${pad(t.services.length)}</span><h3 class="pg-t">${esc(title)}</h3><p class="pg-d">${esc(desc)}</p></div>
-      <div class="pg-pic"><img src="${esc(w.poster)}" alt="" loading="lazy"></div><div class="pg-shade"></div></article>`;
+    return `<button class="fold" data-f="${i}" aria-expanded="false"><img src="${esc(w.poster)}" alt="" loading="lazy">
+      <span class="fold-v" aria-hidden="true">${tx(title)}</span><span class="fold-b"><b>${tx(title)}</b><span>${esc(desc)}</span></span></button>`;
   }).join('');
-  $('#way').innerHTML = t.proc.map(([h, p], i) => `<div class="step rv"><div class="step-top"><span class="step-n">${pad(i + 1)}</span><span class="step-k">${PROC_K[i] || KJ(i + 1)}</span></div><h4>${esc(h)}</h4><p>${esc(p)}</p></div>`).join('');
+  const f = Math.max(0, fold); fold = -1; setFold(f, true);
+  $('#wayRow').innerHTML = '<i class="way-line" id="wayLine" aria-hidden="true"></i>' + t.proc.map(([h, p], i) => `<div class="step"><span class="step-k" lang="zh" aria-hidden="true">${PROC_K[i]}</span><h4>${tx(h)}</h4><p>${esc(p)}</p></div>`).join('');
 }
+function setFold(i, quiet) {
+  if (i === fold) return; fold = i;
+  [...folds.children].forEach((el, k) => el.setAttribute('aria-expanded', k === i));
+  if (!quiet) sound.fold();
+}
+// panelni bosganda sahifa o'sha panelga suriladi
+folds.addEventListener('click', e => {
+  const b = e.target.closest('.fold'); if (!b) return;
+  const i = +b.dataset.f, g = geo.services; if (!g) return;
+  goTo(g.top + (g.h - innerHeight) * ((i + 0.5) / folds.children.length), { duration: 1 });
+});
 function renderPlans() {
   const t = T(), tg = 'https://t.me/' + PROFILE.telegram;
   $('#planGrid').innerHTML = t.plans.map(([lab, title, list], i) => `
-    <article class="plan rv${i === 1 ? ' feat' : ''}">
-      <div class="plan-top"><span class="plan-k">${PLAN_K[i] || KJ(i + 1)}</span><span class="plan-lab">${esc(lab)}</span></div>
-      <h3 class="plan-t">${esc(title)}</h3>
-      <div class="plan-pr"><b>${esc(t.price)}</b><small>${esc(t.priceSm)}</small></div>
+    <article class="plan rv${i === 1 ? ' feat' : ''}"><i aria-hidden="true"></i>
+      <span class="plan-lab">${esc(lab)}</span>
+      <h3 class="plan-t">${tx(title)}</h3>
       <ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <a class="btn${i === 1 ? ' light' : ''}" href="${tg}" target="_blank" rel="noopener"><span>${esc(t.choose)}</span><i aria-hidden="true"><svg><use href="#arr"/></svg></i></a>
+      <p class="plan-pr"><b>${esc(t.price)}</b>${esc(t.priceSm)}</p>
+      <a class="btn${i === 1 ? ' light' : ''}" href="${tg}" target="_blank" rel="noopener"><span>${esc(t.choose)}</span></a>
     </article>`).join('');
 }
 function contactLinks() {
@@ -396,18 +347,16 @@ function contactLinks() {
   return [
     ['Telegram', '@' + P.telegram, 'https://t.me/' + P.telegram],
     ['Instagram', '@' + P.instagram, 'https://instagram.com/' + P.instagram],
-    [T().ftPh ? (lang === 'ru' ? 'Телефон' : lang === 'en' ? 'Phone' : 'Telefon') : '', P.phones[0], 'tel:' + P.phones[0].replace(/[^\d+]/g, '')],
+    [T().phone, P.phones[0], 'tel:' + P.phones[0].replace(/[^\d+]/g, '')],
     ['Email', P.email, 'mailto:' + P.email],
   ];
 }
 const NAV_IDS = ['about', 'ai', 'works', 'services', 'plans'];
 function renderContact() {
-  const ic = { Telegram: 'TG', Instagram: 'IG', Email: '@' };
-  $('#ctLinks').innerHTML = contactLinks().map(([k, v, h]) => `<li><a href="${esc(h)}"${/^https/.test(h) ? ' target="_blank" rel="noopener"' : ''}><i aria-hidden="true">${esc(ic[k] || '☎')}</i><span>${esc(v)}</span></a></li>`).join('');
-  $('#ctNav').innerHTML = NAV_IDS.map((id, i) => `<a href="#${id}">${esc(T().nav[i])}</a>`).join('');
+  $('#ctLinks').innerHTML = contactLinks().map(([k, v, h]) => `<li><a href="${esc(h)}"${/^https/.test(h) ? ' target="_blank" rel="noopener"' : ''}><small>${esc(k)}</small>${esc(v)}</a></li>`).join('');
   $('#nav').innerHTML = NAV_IDS.map((id, i) => `<a href="#${id}" data-n="${i + 1}">${esc(T().nav[i])}</a>`).join('');
   $('#menuContacts').innerHTML = contactLinks().map(([k, v, h]) => `<a href="${esc(h)}"${/^https/.test(h) ? ' target="_blank" rel="noopener"' : ''}>${esc(v)}</a>`).join('');
-  $('#ftCopy').textContent = `© ${new Date().getFullYear()} ${PROFILE.name} · ${T().rights} · ${T().country}`;
+  $('#ftCopy').textContent = `© ${new Date().getFullYear()} ${T().name}`;
   $('#orderIn').placeholder = T().ftPh;
 }
 $('#order').addEventListener('submit', async e => {
@@ -425,7 +374,7 @@ $('#order').addEventListener('submit', async e => {
 const menu = $('#menu'), menuBtn = $('#menuBtn');
 const CH_IDS = ['cover', 'about', 'ai', 'works', 'services', 'plans', 'contact'];
 function renderMenu() {
-  $('#menuList').innerHTML = CH_IDS.map((id, i) => `<li><a href="#${id}"><b>${KJ(i + 1)}</b>${esc(T().ch[i])}<i>→</i></a></li>`).join('');
+  $('#menuList').innerHTML = CH_IDS.map((id, i) => `<li><a href="#${id}">${esc(T().ch[i])}</a></li>`).join('');
 }
 function toggleMenu(on) {
   menu.classList.toggle('open', on); menu.setAttribute('aria-hidden', !on); menuBtn.setAttribute('aria-expanded', on);
@@ -435,18 +384,9 @@ function toggleMenu(on) {
 menuBtn.addEventListener('click', () => toggleMenu(!menu.classList.contains('open')));
 let curCh = -1;
 function setChapter(i) {
-  if (i === curCh) return; curCh = i;
+  if (i === curCh) return; if (curCh >= 0) sound.chapter(i); curCh = i;
   $$('#nav a').forEach(a => a.classList.toggle('on', +a.dataset.n === i));
 }
-function tickClock() {
-  try {
-    const now = new Date(), tz = 'Asia/Tashkent';
-    const tm = now.toLocaleTimeString('en-GB', { timeZone: tz, hour12: false });
-    const day = new Date(now.toLocaleString('en-US', { timeZone: tz })).getDay();
-    $('#ftClock').textContent = `${T().city2} · ${tm} · ${T().days[day]}`;
-  } catch (e) {}
-}
-setInterval(tickClock, 1000);
 let chObs;
 
 /* =====================================================================
@@ -468,7 +408,7 @@ let plFallback = '';
 function openPlayer(i) {
   const w = WORKS[i]; if (!w) return;
   lastFocus = document.activeElement;
-  $('#plK').textContent = pad(i + 1); $('#plT').textContent = tr(w.t);
+  $('#plT').textContent = tr(w.t);
   const emb = embedFor(w.full);
   plFrame.hidden = !emb; plV.hidden = !!emb;
   if (emb) plFrame.src = emb;
@@ -505,28 +445,93 @@ addEventListener('keydown', e => {
 /* =====================================================================
    KURSOR VA SIYOH IZI
    ===================================================================== */
-const cursor = $('#cursor'), curLabel = $('#curLabel');
-const mouse = { x: innerWidth / 2, y: innerHeight / 2, rx: innerWidth / 2, ry: innerHeight / 2, nx: 0, ny: 0, snx: 0, sny: 0, px: 0, py: 0, moved: false };
-let labelOverride = '';
+const cursor = $('#cursor'), curLabel = $('#curLabel'), curBrush = $('#curBrush');
+const mouse = { x: innerWidth / 2, y: innerHeight / 2, nx: 0, ny: 0, snx: 0, sny: 0, px: 0, py: 0, rot: 0, moved: false };
+let labelOverride = '', hoverEl = null;
 function setCursorLabel(t) { labelOverride = t; refreshCursor(); }
-let hoverEl = null;
 function refreshCursor() {
-  const lab = labelOverride || (hoverEl && hoverEl.dataset && hoverEl.dataset.cursor ? (hoverEl.dataset.cursor === 'ask' ? T().ask : hoverEl.dataset.cursor === 'open' ? T().open : T().watch) : '');
-  curLabel.textContent = lab;
-  cursor.classList.toggle('has-label', !!lab);
-  cursor.classList.toggle('is-link', !lab && !!hoverEl);
+  curLabel.textContent = labelOverride;
+  cursor.classList.toggle('has-label', !!labelOverride);
+  cursor.classList.toggle('is-link', !labelOverride && !!hoverEl);
+}
+/* siyoh izi: tez harakatda ingichka, sekinda qalin; yarim soniyada quriydi */
+const trail = $('#trail'), tc = trail.getContext('2d');
+let tpts = [], tDirty = false, tDpr = 1;
+function sizeTrail() { tDpr = Math.min(devicePixelRatio || 1, 2); trail.width = innerWidth * tDpr; trail.height = innerHeight * tDpr; }
+function drawTrail(now) {
+  const LIFE = 520;
+  while (tpts.length && now - tpts[0].t > LIFE) tpts.shift();
+  if (tpts.length < 2) { if (tDirty) { tc.clearRect(0, 0, trail.width, trail.height); tDirty = false; } return; }
+  tDirty = true;
+  tc.setTransform(tDpr, 0, 0, tDpr, 0, 0); tc.clearRect(0, 0, innerWidth, innerHeight);
+  tc.fillStyle = darkState ? '#dfe9e2' : '#13211b';
+  const L = [], R = [], n = tpts.length;
+  for (let i = 0; i < n; i++) {
+    const p = tpts[i], a = tpts[Math.max(0, i - 1)], b = tpts[Math.min(n - 1, i + 1)];
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+    const age = 1 - (now - p.t) / LIFE, w = clamp(7.5 - p.v * 1.9, 1.6, 7) * age * age * 0.5;
+    L.push([p.x - dy / d * w, p.y + dx / d * w]); R.push([p.x + dy / d * w, p.y - dx / d * w]);
+  }
+  tc.beginPath(); tc.moveTo(L[0][0], L[0][1]);
+  for (let i = 1; i < n; i++) tc.lineTo(L[i][0], L[i][1]);
+  for (let i = n - 1; i >= 0; i--) tc.lineTo(R[i][0], R[i][1]);
+  tc.closePath(); tc.globalAlpha = 0.85; tc.fill();
 }
 if (fine && !reduce) {
   document.documentElement.classList.add('has-cursor');
+  sizeTrail(); addEventListener('resize', sizeTrail);
   addEventListener('pointermove', e => {
-    mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = true;
+    const now = performance.now(), l = tpts[tpts.length - 1];
+    if (l && now - l.t > 110) { tpts = []; } // to'xtab qolgan kursor: eski nuqtadan chiziq tortilmaydi
+    const d = l ? Math.hypot(e.clientX - l.x, e.clientY - l.y) : 0;
+    if (!l || d > 2.5) tpts.push({ x: e.clientX, y: e.clientY, t: now, v: l ? lerp(l.v, d / Math.max(4, now - l.t), 0.4) : 0 });
+    if (tpts.length > 90) tpts.shift();
+    if (!mouse.moved) { mouse.moved = true; mouse.px = e.clientX; cursor.classList.add('live'); }
+    mouse.x = e.clientX; mouse.y = e.clientY;
     mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1;
   }, { passive: true });
-  document.addEventListener('pointerover', e => { hoverEl = e.target.closest('[data-cursor],a,button,label,input'); refreshCursor(); });
-  document.addEventListener('pointerleave', () => { cursor.style.opacity = 0; });
-  document.addEventListener('pointerenter', () => { cursor.style.opacity = ''; });
+  document.addEventListener('pointerover', e => { hoverEl = e.target.closest('a,button,label,input'); refreshCursor(); });
+  document.addEventListener('pointerdown', () => cursor.classList.add('is-down'));
+  document.addEventListener('pointerup', () => cursor.classList.remove('is-down'));
+  document.documentElement.addEventListener('pointerleave', () => { cursor.style.opacity = 0; });
+  document.documentElement.addEventListener('pointerenter', () => { cursor.style.opacity = ''; });
 } else {
   addEventListener('pointermove', e => { mouse.nx = e.clientX / innerWidth * 2 - 1; mouse.ny = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+}
+
+/* =====================================================================
+   PASTDAGI SIYOH O'RAMI: chapdan o'ngga chiziladi, so'ng jonlanadi
+   ===================================================================== */
+const ctDraw = $('#ctDraw'), ctCv = $('#ctCv'), ctBrush = $('#ctBrush');
+const SCROLL_Y = [.489,.516,.49,.509,.565,.61,.609,.65,.66,.599,.489,.429,.4,.516,.712,.714,.506,.556,.561,.585,.702,.8,.674,.655,.692,.788,.754,.693,.668,.671,.697,.747,.698,.61,.561,.471,.383,.359,.412,.359,.296];
+let roll = null, rollP = 0, rollOn = false, rollVis = false, rollSnd = 0;
+const rollRatio = () => (innerWidth <= 900 ? 2.22 : 1); // telefonda rasm kengroq va chizilgan joyga suriladi
+if (!reduce) {
+  new IntersectionObserver((es, o) => es.forEach(en => {
+    if (!en.isIntersecting) return; o.disconnect();
+    createInk(ctCv, {
+      img: 'assets/img/ink-scroll.webp', imgPaper: [0.985, 0.985, 0.98], paperOn: false, feather: true,
+      layout: (w, h) => { const iw = w * rollRatio(); return [0, h - iw / 3, iw, iw / 3]; },
+    }).then(k => { roll = k; ctDraw.classList.add('gl'); addEventListener('resize', () => roll.resize()); }).catch(e => console.warn('roll', e));
+  }), { rootMargin: '120% 0px' }).observe(ctDraw);
+  new IntersectionObserver(es => es.forEach(en => { rollVis = en.isIntersecting; if (en.intersectionRatio > 0.3) rollOn = true; }), { threshold: [0, 0.32] }).observe(ctDraw);
+}
+function drawRoll(now, dt) {
+  if (!roll || !rollVis) return;
+  if (rollOn && rollP < 1.1) rollP += dt / 7.5;
+  const w = ctDraw.clientWidth, h = ctDraw.clientHeight, iw = w * rollRatio(), ih = iw / 3;
+  const u = clamp((rollP - 0.05) / 0.9, 0, 1), pan = (iw - w) * smooth(0.12, 0.88, u);
+  roll.render(rollP, 0, now / 1000, smooth(0.95, 1.1, rollP), pan);
+  // mo'yqalam uchi siyoh chegarasida yuqoriga-pastga yuradi
+  const on = rollOn && rollP < 1.0;
+  if (on) {
+    const f = u * 40, i = Math.min(39, Math.floor(f));
+    const y = lerp(SCROLL_Y[i], SCROLL_Y[i + 1], f - i) + Math.sin(now / 95) * 0.1 + Math.sin(now / 41) * 0.03;
+    const s = ctBrush.offsetHeight;
+    ctBrush.style.transform = `translate3d(${(u * iw - pan).toFixed(1)}px,${(h - ih + y * ih - s).toFixed(1)}px,0) rotate(${(Math.sin(now / 95 + 0.8) * 7).toFixed(2)}deg)`;
+    if (now - rollSnd > 430) { rollSnd = now; sound.brush(); }
+  }
+  ctBrush.style.opacity = on ? 1 : 0;
 }
 /* =====================================================================
    KO'RINISHDA PAYDO BO'LISH, HISOBLAGICH
@@ -558,14 +563,11 @@ function measure() {
   const y = scrollTop();
   works.style.setProperty('--h', worksHeight());
   layoutAI();
-  dvL.ok = false;
-  ['ai', 'works', 'about', 'contact'].forEach(id => { const el = document.getElementById(id), r = el.getBoundingClientRect(); geo[id] = { top: r.top + y, h: el.offsetHeight }; });
-  fitWord();
-  if (look) look.resize();
+  ['ai', 'works', 'about', 'services', 'way', 'contact'].forEach(id => { const el = document.getElementById(id), r = el.getBoundingClientRect(); geo[id] = { top: r.top + y, h: el.offsetHeight }; });
 }
 let lastT = performance.now();
 const topBar = $('#top');
-let darkState = false, moodState = '';
+let darkState = false, moodState = '', lastY = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -575,10 +577,16 @@ function frame(now) {
 
   // kursor
   if (fine && !reduce) {
-    mouse.rx = lerp(mouse.rx, mouse.x, 1 - Math.pow(0.0008, dt)); mouse.ry = lerp(mouse.ry, mouse.y, 1 - Math.pow(0.0008, dt));
-    cursor.firstElementChild.style.transform = `translate3d(${mouse.x}px,${mouse.y}px,0)`;
-    cursor.lastElementChild.style.transform = `translate3d(${mouse.rx}px,${mouse.ry}px,0)`;
+    const vx = mouse.x - mouse.px; mouse.px = mouse.x;
+    mouse.rot = lerp(mouse.rot, clamp(vx * 1.1, -26, 26), 1 - Math.pow(0.002, dt));
+    cursor.style.transform = `translate3d(${mouse.x}px,${mouse.y}px,0)`;
+    curBrush.style.rotate = mouse.rot.toFixed(2) + 'deg';
+    drawTrail(now);
   }
+  // skroll ovozi va menyuni yashirish
+  const dy = y - lastY; lastY = y;
+  sound.scroll(Math.min(1, Math.abs(dy) / Math.max(1, dt * 1000) / 3.2));
+  if (Math.abs(dy) > 1.5 && !scr.classList.contains('open')) topBar.classList.toggle('hide', dy > 0 && y > vh * 0.4 && !menu.classList.contains('open'));
 
   // 1. bosh sahifa: "Men haqimda" paneli ustidan chiqadi
   const ab = geo.about;
@@ -586,16 +594,12 @@ function frame(now) {
     const cp = clamp(y / Math.max(1, ab.top), 0, 1);
     const vis = y < ab.top + 4;
     cover.style.visibility = vis ? 'visible' : 'hidden';
+    if (heroPlays && vis === heroVid.paused) { if (vis) heroVid.play().catch(() => {}); else heroVid.pause(); }
     if (vis) {
       heroIn.style.transform = `translate3d(0,${(-cp * vh * 0.08).toFixed(1)}px,0) scale(${(1 - cp * 0.06).toFixed(4)})`;
       heroIn.style.opacity = (1 - cp * 0.55).toFixed(3);
-      if (fine && !reduce) {
-        const r = reelIn.getBoundingClientRect(), cx = r.left + r.width / 2, cyy = r.top + r.height / 2;
-        const rx = clamp((mouse.ry - cyy) / vh, -1, 1) * -9, ry = clamp((mouse.rx - cx) / vw, -1, 1) * 12;
-        reelIn.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-      }
+      if (stage && !heroPlays && !document.hidden) stage.render(now / 1000, 0.5 + mouse.snx * 0.5, 0.5 + mouse.sny * 0.5);
     }
-    if (entered) { if (cp > 0.9 && reelOn) reelStop(); else if (cp < 0.9 && !reelOn && !document.hidden) reelStart(); }
   }
 
   // 2. men haqimda: so'zlar oqarib boradi, portret kursorga qaraydi
@@ -606,19 +610,6 @@ function frame(now) {
     for (let i = 0; i < n; i++) ws[i].classList.toggle('on', i < on);
     countUp();
   }
-  if (look) {
-    const r = abMe.getBoundingClientRect();
-    if (r.top < vh && r.bottom > 0) {
-      if (fine && mouse.moved) {
-        lookM.tx = clamp((mouse.x - (r.left + r.width / 2)) / (r.width * 0.75), -1.2, 1.2);
-        lookM.ty = clamp((mouse.y - (r.top + r.height * 0.42)) / (r.height * 0.6), -1, 1);
-      } else { lookM.tx = Math.sin(now / 2400) * 0.8; lookM.ty = Math.sin(now / 3100) * 0.3; }
-      const k = 1 - Math.pow(0.004, dt);
-      lookM.x += (lookM.tx - lookM.x) * k; lookM.y += (lookM.ty - lookM.y) * k;
-      lookFade = Math.min(1, lookFade + dt * 1.2);
-      look.render(lookM.x, lookM.y, now / 1000, lookFade);
-    }
-  }
 
   // 3. AI qo'l o'rami
   const A = geo.ai;
@@ -627,7 +618,6 @@ function frame(now) {
     const inView = y + vh > A.top && y < A.top + A.h;
     if (inView) {
       aiTrack.style.transform = `translate3d(${(-ap * aiDist).toFixed(1)}px,0,0)`;
-      aiTitle.style.transform = `translate3d(${(-ap * Math.max(0, aiTitle.scrollWidth - vw * 0.9)).toFixed(1)}px,0,0)`;
       aiLand.style.transform = `translate3d(${(-Math.min(ap * aiDist * 0.32, 1500)).toFixed(1)}px,0,0)`; // uzoq tog'lar sekinroq
     }
   }
@@ -640,45 +630,64 @@ function frame(now) {
     const rel = y - Wk.top;
     const dvEnd = tunnelFail ? 1 : (DV_VH / 100 * vh) / Math.max(1, Wk.h - vh);
     const dp = clamp(p / dvEnd, 0, 1), tp = clamp((p - dvEnd) / (1 - dvEnd), 0, 1);
-    worksP = tp;
+    worksP = tp; diveP = dp;
     const vis = rel > -vh && rel < Wk.h;
-    if (vis && dp < 1) { if (wkGate.style.display) wkGate.style.display = ''; renderDive(dp, dt, now); }
+    if (vis && dp < 1) { if (wkGate.style.display) wkGate.style.display = ''; }
     else if (wkGate.style.display !== 'none') wkGate.style.display = 'none';
+    if (tunnel) tunnel.setDive(dp);
+    if (vis) diveSounds(dp);
     const tg = smooth(0, 0.1, dp);
-    wkGateText.style.opacity = (1 - tg).toFixed(3);
+    wkGateText.style.opacity = gtCol.style.opacity = (1 - tg).toFixed(3);
     wkGateText.style.translate = `0 ${(-tg * 40).toFixed(1)}px`;
     if (!tunnelFail) {
-      wkHud.classList.toggle('on', tp > 0.075 && tp < 0.93 && hudIdx >= 0);
+      wkHud.classList.toggle('on', tp > 0.075 && tp < 0.925 && hudIdx >= 0);
       $('#hudBar').style.setProperty('--p', smooth(0.06, 0.92, tp).toFixed(4));
-      wkWhite.style.opacity = smooth(0.955, 0.995, tp).toFixed(3);
       if (tunnel) tunnel.setProgress(tp);
     }
     const inside = rel > -vh * 0.2 && rel < Wk.h - vh * 0.6;
-    dark = rel > -36 && rel < Wk.h - 36 && tp < 0.965;
+    dark = rel > -36 && rel < Wk.h - 36;
     const mood = inside && dp > 0.02 && tp < 0.96 ? 'tunnel' : 'paper';
     if (mood !== moodState) { moodState = mood; sound.setMood(mood); }
   }
   const hy = y + 36;
-  ['about', 'contact'].forEach(id => { const g = geo[id]; if (g && hy >= g.top && hy < g.top + g.h) dark = true; });
-  if (dark !== darkState) { darkState = dark; topBar.classList.toggle('on-dark', dark); snd.classList.toggle('on-dark', dark); cursor.classList.toggle('on-dark', dark); }
+  ['about', 'services'].forEach(id => { const g = geo[id]; if (g && hy >= g.top && hy < g.top + g.h) dark = true; });
+  if (menu.classList.contains('open')) dark = true; // menyu foni qorong'i
+  if (dark !== darkState) { darkState = dark; topBar.classList.toggle('on-dark', dark); }
 
-  // 5. xizmatlar sahifalari
-  const pages = $('#pages').children;
-  for (let i = 0; i < pages.length; i++) {
-    const pg = pages[i], next = pages[i + 1];
-    let q = 0;
-    if (next) { const top = 96 + i * 14, nt = next.getBoundingClientRect().top; q = clamp(1 - (nt - top) / (vh * 0.9), 0, 1); }
-    pg.style.transform = q ? `scale(${(1 - q * 0.07).toFixed(4)})` : '';
-    pg.lastElementChild.style.opacity = (q * 0.28).toFixed(3);
+  // 5. xizmatlar: parda ochiladi, skroll panellarni almashtiradi
+  const Sv = geo.services;
+  if (Sv && y + vh > Sv.top && y < Sv.top + Sv.h) {
+    const inn = clamp((y - Sv.top + vh * 0.75) / (vh * 0.75), 0, 1), e = 1 - Math.pow(1 - inn, 2), n = folds.children.length;
+    if (vw > 820 && !reduce) for (let i = 0; i < n; i++) {
+      const el = folds.children[i], a = (1 - e) * 58 * (i % 2 ? -1 : 1);
+      el.style.transformOrigin = i % 2 ? '0% 50%' : '100% 50%';
+      el.style.transform = e < 1 ? `rotateY(${a.toFixed(2)}deg)` : '';
+    }
+    setFold(clamp(Math.floor((y - Sv.top) / Math.max(1, Sv.h - vh) * n), 0, n - 1));
   }
+  const Wy = geo.way, wl = $('#wayLine');
+  if (Wy && wl && y + vh > Wy.top && y < Wy.top + Wy.h) {
+    const r = wl.parentElement.getBoundingClientRect();
+    wl.style.setProperty('--p', clamp((vh * 0.88 - r.top) / (vh * 0.55), 0, 1).toFixed(4));
+  }
+  drawRoll(now, dt);
 }
 
 /* =====================================================================
    HAVOLALAR, TIL
    ===================================================================== */
+const scr = $('#scr'), scrCur = $('#scrCur');
+function openScroll(on) {
+  if (scr.classList.contains('open') === on) return;
+  scr.classList.toggle('open', on); scrCur.setAttribute('aria-expanded', on);
+  sound.paper(on);
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && scr.classList.contains('open')) { openScroll(false); scrCur.focus(); } });
 document.addEventListener('click', e => {
+  if (e.target.closest('#scrCur')) { openScroll(!scr.classList.contains('open')); return; }
   const lb = e.target.closest('[data-lang]');
-  if (lb) { if (lb.dataset.lang !== lang) { lang = lb.dataset.lang; store.set('af8-lang', lang); applyLang(); } return; }
+  if (lb) { openScroll(false); const l = lb.dataset.lang; if (l !== lang) setTimeout(() => { lang = l; store.set('af8-lang', l); applyLang(); }, reduce ? 0 : 480); return; }
+  if (!e.target.closest('#scr')) openScroll(false);
   const a = e.target.closest('a[href^="#"]');
   if (a) {
     const id = a.getAttribute('href').slice(1), el = id && document.getElementById(id);
@@ -693,11 +702,10 @@ document.addEventListener('click', e => {
 function applyLang() {
   document.documentElement.lang = lang;
   $$('[data-i]').forEach(el => { const v = T()[el.dataset.i]; if (typeof v === 'string') el.textContent = v; });
-  $$('[data-lang]').forEach(b => b.setAttribute('aria-current', b.dataset.lang === lang));
-  $('#ldCap').textContent = T().loading;
+  $$('[data-lang]').forEach(b => { b.hidden = b.dataset.lang === lang; if (b.hidden) scrCur.textContent = b.textContent; });
   sndVol.setAttribute('aria-label', T().volume);
   $$('[data-h]').forEach(el => { el.innerHTML = twoLine(T()[el.dataset.h]); });
-  renderHero(); renderAbout(); buildAI(); renderServices(); renderPlans(); renderContact(); renderMenu(); tickClock();
+  renderAbout(); buildAI(); renderServices(); renderPlans(); renderContact(); renderMenu();
   const c = curCh; curCh = -1; setChapter(Math.max(0, c));
   if (hudIdx >= 0) setHud(hudIdx);
   paintSound(); reveal();
@@ -709,6 +717,7 @@ chObs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting)
 $$('[data-ch]').forEach(s => chObs.observe(s));
 if (!('IntersectionObserver' in window)) setChapter(0);
 applyLang();
+initBrushFx({ sound });
 if (reduce) showWorksList();
 let rT;
 addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(measure, 150); });
@@ -717,4 +726,4 @@ if (document.fonts) document.fonts.ready.then(measure);
 requestAnimationFrame(frame);
 if (location.hash && document.getElementById(location.hash.slice(1))) setTimeout(() => { const el = document.getElementById(location.hash.slice(1)); goTo(el, { immediate: true }); }, 300);
 // tekshiruv uchun
-window.__af = { goTo, geo, sound, openPlayer, get tunnel() { return tunnel; }, get look() { return look; }, lenis };
+window.__af = { goTo, geo, sound, openPlayer, get tunnel() { return tunnel; }, lenis };

@@ -6,12 +6,13 @@ Sayt: https://aartfoliozeroone.github.io/aartfolio/
 
 ## Bo'limlar
 
-1. **Kirish (loader)**: 映 kanjisi qizil bilan to'ladi, "Ovoz bilan" yoki "Ovozsiz" kirish.
-2. **Bosh sahifa**: katta sarlavha bloklarda, showreel oynasi, pastda ABDULHAMID so'zi.
-3. **Men haqimda** (Saki uslubida): qorong'i panel bosh sahifa ustiga chiqadi, portret kursorga qarab buriladi (WebGL chuqurlik xaritasi), matn so'zma-so'z ochiladi.
+1. **Kirish (loader)**: xitoy mo'yqalami halqa va qilichbozni chizadi, "Ovoz bilan" yoki "Ovozsiz" kirish.
+2. **Bosh sahifa**: bambukzorda bambuk yeyotgan panda (video), ism va qisqa matn.
+3. **Men haqimda**: portret videosi (chapga va o'ngga qaraydi, yengil tabassum), matn so'zma-so'z ochiladi.
 4. **AI'dan so'rang**: siyoh bilan chizilgan figuralar, boshlari AI logolari. Hover qilinganda logo o'z rangiga kiradi, bosilganda o'sha AI ochiladi.
-5. **Ishlar**: fotorealistik saroy darvozasi → oy-darvoza → qizil ustunli yo'lak orqali sho'ng'ish, keyin qorong'i spiral ichida ishlar (Three.js).
-6. **Xizmatlar**, **Jarayon**, **Paketlar**, **Aloqa** (Toshkent vaqti bilan jonli soat).
+5. **Ishlar**: oy-darvoza (daraxtlar shamolda qimirlaydi) → yo'lak bo'ylab parvoz va bitta to'liq aylanish → eshikdagi yashil girdob → spiral ichida ishlar (Three.js).
+6. **Xizmatlar**: skroll bilan ochiladigan yig'ma parda. **Qanday ishlayman**: 想 生 剪. **Paketlar**: bambuk taxtachalar.
+7. **Aloqa**: pastda chapdan o'ngga chiziladigan va keyin jonlanadigan siyoh surati.
 
 Tillar: o'zbek, ingliz, rus (`?lang=en`). Ovoz Web Audio'da generatsiya qilinadi (fayl yuklanmaydi), balandligini slayder bilan o'zgartirish mumkin.
 
@@ -40,10 +41,13 @@ Keyin http://localhost:8080 ni oching. GitHub Pages tayyor `assets/js/` fayllari
 | `src/main.js` | Skroll, loader, bo'limlar animatsiyasi, darvozalar orqali sho'ng'ish |
 | `src/data.js` | Matnlar (3 til), ishlar ro'yxati, AI figuralar |
 | `src/tunnel.js` | Ishlar spirali (Three.js, alohida yuklanadi) |
-| `src/look.js` | "Men haqimda" portreti: kursorga qaraydigan WebGL effekt |
+| `src/dive.js` | Oy-darvoza va yo'lak sahnasi |
+| `src/stage.js` | Panda rasmi harakati (video yuklanguncha) |
+| `src/inkreveal.js` | Siyoh bilan chizilish: loader va pastki surat |
+| `src/brushfx.js` | Bloklar ustida mo'yqalam chizig'i |
 | `src/sound.js` | Generativ ovoz effektlari va fon |
 
-Ranglar (`site.css` boshida): qog'oz `#ebeae3`, siyoh `#0e0e0f`, qizil (shu) `#e2412a`.
+Ranglar (`site.css` boshida): tuman `#e3e9e2`, siyoh `#13211b`, to'q yashil `#0f1d18`, nefrit `#2b6a54`, muhr qizili `#b8321f`. Shrift: Geologica, xitoycha belgilar uchun Ma Shan Zheng.
 
 Saytdagi o'zbekcha matnlarda to'g'ri belgilar ishlatiladi: `oʻ`, `gʻ` (U+02BB) va tutuq `ʼ` (U+02BC), masalan `soʻrang`, `AIʼdan`. Yangi matn qo'shganda oddiy apostrof (`'`) emas, shu belgilardan foydalaning.
 
