@@ -82,7 +82,7 @@ let loadP = 0, loadReady = false, drawP = -0.04, ink = null, inkState = 0, split
 function loadingDone() { loadReady = true; }
 Promise.all([
   document.fonts ? document.fonts.ready : Promise.resolve(),
-  new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = innerWidth < 900 ? 'assets/img/hero-panda-s.webp' : 'assets/img/hero-panda.webp'; }),
+  new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = innerWidth < 900 ? 'assets/img/panda-ink-s.webp' : 'assets/img/panda-ink.webp'; }),
   new Promise(r => setTimeout(r, 1600)),
 ]).then(loadingDone);
 setTimeout(loadingDone, 6000);
@@ -127,10 +127,10 @@ setTimeout(() => { if (!inkState) { inkState = 2; loader.classList.add('nogl'); 
   if (split < 1) requestAnimationFrame(loadTick);
 })();
 let entered = false;
-function enterSite() { document.body.classList.remove('is-loading'); document.body.classList.add('entered'); if (lenis) lenis.start(); }
+function enterSite() { document.body.classList.remove('is-loading'); document.body.classList.add('entered'); pandaT = 0; if (lenis) lenis.start(); }
 loader.addEventListener('click', e => {
   const b = e.target.closest('[data-enter]'); if (!b || entered) return;
-  entered = true; setTimeout(heroVideo, 900);
+  entered = true; 
   const withSound = b.dataset.enter === 'sound';
   if (withSound) { sound.setOn(true); store.set('af8-snd', '1'); } else { store.set('af8-snd', '0'); paintSound(); }
   loader.classList.add('open');
@@ -159,29 +159,38 @@ loader.addEventListener('click', e => {
    1. MUQOVA
    ===================================================================== */
 const cover = $('#cover'), heroIn = $('#heroIn');
-/* panda sahnasi: shamol, soy, chaynash (WebGL); bo'lmasa — oddiy surat */
-let stage = null, stageOn = true;
-if (!reduce) {
-  import('./stage.js').then(m => m.createStage($('#heroCv'), { img: innerWidth < 900 ? 'assets/img/hero-panda-s.webp' : 'assets/img/hero-panda.webp', map: 'assets/img/panda-wind.png', mouth: [0.706, 0.39], head: [0.742, 0.29], focusX: innerWidth < 900 ? 0.73 : 0.66 }))
-    .then(s => { if (s) { stage = s; $('#heroBg').classList.add('gl'); } })
-    .catch(e => console.warn('stage', e));
+/* siyoh panda: chizilib chiqadi, ko'zi kursorga ergashadi (panda.js) */
+let panda = null, pandaT = -1; // pandaT: kirgandan beri o'tgan vaqt
+const aim = { x: 0, y: 0, at: -1e9, idle: 0 };
+function pandaLayout(w, h) {
+  if (w <= 900) { // telefon: panda tepada, matn pastda
+    const S = Math.min(w * 1.14, h * 0.53), x = (w - S) / 2 - S * 0.01, y = Math.max(8, 74 - S * 0.115), B = S * 1.42;
+    return { p: [x, y, S], b: [x + S * 0.505 - B * 0.455, y + S * 0.99 - B, B], fade: (y + S * 0.94) / h };
+  }
+  const S = Math.min(h * 1.04, w * 0.6), x = w - S * 0.95, y = h - S * 0.965, B = Math.min(S * 1.3, h * 1.2);
+  return { p: [x, y, S], b: [x + S * 0.505 - B * 0.455, h * 0.985 - B, B], fade: 0.97 };
 }
-// tushayotgan bambuk barglari
-$('#heroLeaves').innerHTML = Array.from({ length: 9 }, (_, i) => `<i style="--x:${(7 + i * 11 + (i % 3) * 4) % 96}%;--d:${9 + (i % 4) * 3.5}s;--dl:${-(i * 2.3).toFixed(1)}s;--s:${0.6 + (i % 3) * 0.35};--b:${i % 3 === 2 ? 2.5 : 0}px"></i>`).join('');
+import('./panda.js').then(m => { const sm = innerWidth < 900 ? '-s' : ''; return m.createPanda($('#heroCv'), { img: `assets/img/panda-ink${sm}.webp`, map: 'assets/img/panda-ink-map.png', bamboo: `assets/img/bamboo-ink${sm}.webp`, layout: pandaLayout, calm: reduce }); })
+  .then(p => { panda = p; addEventListener('resize', () => p.resize()); })
+  .catch(e => { console.warn('panda', e); $('#heroBg').insertAdjacentHTML('beforeend', '<img class="hero-img" src="assets/img/panda-ink-still.webp" alt="">'); });
+// telefonda: barmoq tekkan joyga qaraydi
+['touchstart', 'touchmove'].forEach(n => addEventListener(n, e => { const t = e.touches[0]; if (t) { aim.x = t.clientX; aim.y = t.clientY; aim.at = performance.now(); } }, { passive: true }));
+addEventListener('pointermove', e => { aim.x = e.clientX; aim.y = e.clientY; aim.at = performance.now(); }, { passive: true });
+function drawPanda(now, dt, shift) {
+  if (pandaT < 0) return;
+  pandaT += dt;
+  // kursor uzoq vaqt qimirlamasa panda o'zi atrofga qaraydi
+  const wait = fine ? 7000 : 2600;
+  if (now - aim.at > wait && now > aim.idle && !reduce) {
+    const w = innerWidth, h = innerHeight, c = [[.5, .55], [.1, .5], [.3, .9], [.95, .25], [.72, .45], [.6, .1]][Math.floor(Math.random() * 6)];
+    aim.x = c[0] * w; aim.y = c[1] * h; aim.idle = now + 1700 + Math.random() * 2300;
+  }
+  const p = reduce ? 1.1 : Math.min(1.1, pandaT / 3.6), b = reduce ? 1.1 : clamp((pandaT - 1.1) / 2.6, 0, 1.1);
+  panda.render(now / 1000, p, b, [aim.x, aim.y + shift]);
+}
 /* =====================================================================
    2. MEN HAQIMDA
    ===================================================================== */
-/* panda videosi: kirgandan keyin yuklanadi, tayyor bo'lguncha jonlantirilgan rasm turadi */
-const heroVid = $('#heroVid');
-let heroPlays = false;
-const saveData = navigator.connection && navigator.connection.saveData;
-function heroVideo() {
-  if (reduce || saveData || heroVid.src) return;
-  heroVid.addEventListener('playing', () => { heroPlays = true; $('#heroBg').classList.add('vid'); }, { once: true });
-  heroVid.src = innerWidth < 900 ? 'media/panda-s.mp4' : 'media/panda.mp4';
-  heroVid.play().catch(() => {});
-}
-
 const abBig = $('#abBig'), abVid = $('#abVid');
 function renderAbout() {
   const t = T();
@@ -594,11 +603,10 @@ function frame(now) {
     const cp = clamp(y / Math.max(1, ab.top), 0, 1);
     const vis = y < ab.top + 4;
     cover.style.visibility = vis ? 'visible' : 'hidden';
-    if (heroPlays && vis === heroVid.paused) { if (vis) heroVid.play().catch(() => {}); else heroVid.pause(); }
     if (vis) {
       heroIn.style.transform = `translate3d(0,${(-cp * vh * 0.08).toFixed(1)}px,0) scale(${(1 - cp * 0.06).toFixed(4)})`;
       heroIn.style.opacity = (1 - cp * 0.55).toFixed(3);
-      if (stage && !heroPlays && !document.hidden) stage.render(now / 1000, 0.5 + mouse.snx * 0.5, 0.5 + mouse.sny * 0.5);
+      if (panda && !document.hidden) drawPanda(now, dt, cp * vh * 0.08);
     }
   }
 
@@ -726,4 +734,4 @@ if (document.fonts) document.fonts.ready.then(measure);
 requestAnimationFrame(frame);
 if (location.hash && document.getElementById(location.hash.slice(1))) setTimeout(() => { const el = document.getElementById(location.hash.slice(1)); goTo(el, { immediate: true }); }, 300);
 // tekshiruv uchun
-window.__af = { goTo, geo, sound, openPlayer, get tunnel() { return tunnel; }, lenis };
+window.__af = { goTo, geo, sound, openPlayer, get tunnel() { return tunnel; }, get panda() { return panda; }, lenis };
