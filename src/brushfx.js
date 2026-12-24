@@ -1,9 +1,7 @@
-// Har qanday blok ustiga kelganda: xitoy mo'yqalamida chizilgan shu-rang chiziq.
-// Kichik elementlar (tugma, havola) — ostidan cho'tka izi; katta bloklar — 「 」 burchak qavslari.
+// Havola ustiga kelganda: xitoy mo'yqalamida chizilgan shu-rang chiziq.
+// Faqat kichik elementlar (tugma, havola): ostidan cho'tka izi o'tadi.
 const NS = 'http://www.w3.org/2000/svg';
-const SMALL = '.nav a, .ct-links a, .menu-list a, .ft a, .btn';
-const BIG = '.plan, .step, .ab-nums>div, .fig, [data-brush]';
-const SEL = SMALL + ', ' + BIG;
+const SEL = '.nav a, .ct-links a, .menu-list a, .ft a, .btn';
 let uid = 0;
 
 function polyLen(p) { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; }
@@ -80,18 +78,11 @@ export function initBrushFx({ sound } = {}) {
     const r = el.getBoundingClientRect();
     if (el.matches('.btn')) { if (sound) sound.brush(); return; } // tugma o'zi siyohda qayta bo'yaladi
     if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight) return;
-    const big = el.matches(BIG) && r.height > 70;
     const g = document.createElementNS(NS, 'g'), defs = document.createElementNS(NS, 'defs');
     g.appendChild(defs); svg.appendChild(g);
     const { width: w, height: h } = r;
-    if (big) {
-      const ax = Math.min(150, w * 0.32), ay = Math.min(120, h * 0.34), o = 10, W = Math.max(5, Math.min(9, Math.min(w, h) / 40));
-      stroke(g, defs, [[-o, ay], [-o, -o], [ax, -o + 1.5]], W, 0, 0.42);
-      stroke(g, defs, [[w + o, h - ay], [w + o, h + o], [w - ax, h + o - 1.5]], W, 0.12, 0.42);
-    } else {
-      const y = h + 6, W = Math.max(4, Math.min(7, h / 7));
-      stroke(g, defs, [[-6, y + 1.5], [w * 0.35, y + 3], [w * 0.7, y - 0.5], [w + 8, y - 2.5]], W, 0, 0.34);
-    }
+    const y = h + 6, W = Math.max(4, Math.min(7, h / 7));
+    stroke(g, defs, [[-6, y + 1.5], [w * 0.35, y + 3], [w * 0.7, y - 0.5], [w + 8, y - 2.5]], W, 0, 0.34);
     const a = { g, el };
     active.set(el, a);
     place(a);

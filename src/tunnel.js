@@ -223,7 +223,7 @@ export function createTunnel({ canvas, works, onFocus, onHover, onOpen, onDiveRe
         col *= 1.0 - smoothstep(.12, .62, r) * uVig;
         col += (h(vUv * uRes + uTime) - .5) * .045;
         // eshikdan o'tish: oq chaqnash emas, bir lahzalik siyoh qorong'iligi (chetdan markazga yopiladi)
-        float fl = smoothstep(0., 1., uFlash * (1. + 2.2 * r));
+        float fl = smoothstep(0., 1., uFlash * (1. + 2.2 * r)) * .76; // to'liq qoraytirmaydi: girdob ko'rinib turadi
         col = mix(col, vec3(.0588, .1137, .0941), fl);
         col = mix(col, vec3(.0588, .1137, .0941), uWhite);
         gl_FragColor = vec4(col, 1.0);
@@ -334,7 +334,7 @@ export function createTunnel({ canvas, works, onFocus, onHover, onOpen, onDiveRe
     if (best !== focused) { focused = best; onFocus && onFocus(best); previewFocus(best); }
 
     // kirish: eshik portalidan chiqish chaqnashi so'nadi; oxirida — chiqish portali va qog'oz
-    const flashIn = 1 - smooth(0, 0.05, cur);
+    const flashIn = 1 - smooth(0, 0.032, cur);
     // oxiri: girdob tinib, xizmatlar bo'limining fon rangiga singib ketadi (oq chaqnash yo'q)
     grade.uniforms.uFlash.value = flashIn;
     grade.uniforms.uZoom.value = flashIn * 0.8;

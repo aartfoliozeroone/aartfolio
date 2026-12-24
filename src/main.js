@@ -76,7 +76,7 @@ if (store.get('af8-snd') !== '0') {
 // interfeys effektlari
 document.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse') return;
-  const el = e.target.closest('a,button,.fig,.fold,[role=button]');
+  const el = e.target.closest('a,button,.fig,.fold,.plan,.step,[role=button]');
   if (el && !el.contains(e.relatedTarget) && !el.matches(BRUSH_SEL)) sound.hover();
 });
 document.addEventListener('click', e => { if (e.target.closest('a,button') && !e.target.closest('#sndBtn,.fig')) sound.click(); });
@@ -391,7 +391,7 @@ function embedFor(url) {
 const plFrame = $('#plFrame');
 let plFallback = '';
 function openPlayer(i) {
-  const w = WORKS[i]; if (!w) return;
+  const w = typeof i === 'object' ? i : WORKS[i]; if (!w) return;
   lastFocus = document.activeElement;
   $('#plT').textContent = tr(w.t);
   const emb = embedFor(w.full);
@@ -405,11 +405,29 @@ function openPlayer(i) {
   if (!emb) plV.play().catch(() => { plV.muted = true; plV.play().catch(() => {}); });
   $('#plX').focus();
 }
+/* Showreel: ekranda ovozsiz aylanadi, bosilsa boshidan ovoz bilan ochiladi */
+const REEL = { t: { uz: 'Showreel', en: 'Showreel', ru: 'Showreel' }, dur: 24, video: 'media/reel.mp4', poster: 'media/reel.webp' };
+const reelBox = $('#reelBox'), reelV = $('#reelV');
+const reelLite = reduce || (navigator.connection && navigator.connection.saveData);
+let reelSeen = false;
+function reelPlay() {
+  if (reelLite || !reelSeen || !player.hidden || document.hidden) { reelV.pause(); return; }
+  reelLoad();
+  reelV.play().catch(() => {});
+}
+function reelLoad() {
+  if (reelV.src || reelLite) return;
+  reelV.preload = 'auto'; reelV.src = innerWidth <= 700 && innerWidth < innerHeight ? 'media/reel-s.mp4' : REEL.video;
+}
+new IntersectionObserver(es => { reelSeen = es[es.length - 1].isIntersecting; reelPlay(); }, { rootMargin: '-3% 0px' }).observe(reelBox);
+addEventListener('scroll', reelLoad, { passive: true, once: true }); // birinchi skrollda yuklana boshlaydi
+document.addEventListener('visibilitychange', reelPlay);
+reelBox.addEventListener('click', () => { openPlayer(REEL); reelV.pause(); });
 function closePlayer() {
   if (player.hidden) return;
   plV.pause(); plV.removeAttribute('src'); plV.load();
   plFrame.removeAttribute('src'); plFrame.hidden = true; plFallback = '';
-  player.classList.remove('on'); setTimeout(() => { player.hidden = true; }, 400);
+  player.classList.remove('on'); setTimeout(() => { player.hidden = true; reelPlay(); }, 400);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (lenis && !menu.classList.contains('open')) lenis.start();
   if (ducked && sound.ctx) { sound.amb.gain.setTargetAtTime(0.55, sound.ctx.currentTime, 0.6); ducked = false; }
@@ -495,7 +513,7 @@ function measure() {
   const y = scrollTop();
   works.style.setProperty('--h', worksHeight());
   layoutAI();
-  ['ai', 'works', 'about', 'services', 'way', 'contact'].forEach(id => { const el = document.getElementById(id), r = el.getBoundingClientRect(); geo[id] = { top: r.top + y, h: el.offsetHeight }; });
+  ['reel', 'ai', 'works', 'about', 'services', 'way', 'contact'].forEach(id => { const el = document.getElementById(id), r = el.getBoundingClientRect(); geo[id] = { top: r.top + y, h: el.offsetHeight }; });
 }
 let lastT = performance.now();
 const topBar = $('#top');
@@ -512,11 +530,16 @@ function frame(now) {
   sound.scroll(Math.min(1, Math.abs(dy) / Math.max(1, dt * 1000) / 3.2));
   if (Math.abs(dy) > 1.5) topBar.classList.toggle('hide', dy > 0 && y > vh * 0.4 && !menu.classList.contains('open'));
 
-  // 1. bosh sahifa: "Men haqimda" paneli ustidan chiqadi
-  const ab = geo.about;
-  if (ab) {
-    const cp = clamp(y / Math.max(1, ab.top), 0, 1);
-    const vis = y < ab.top + 4;
+  // 1. bosh sahifa: showreel uning ustiga kattalashib chiqadi
+  const Rl = geo.reel;
+  if (Rl) {
+    const cp = clamp(y / Math.max(1, Rl.top), 0, 1);
+    const vis = y < Rl.top + 4;
+    if (y < Rl.top + Rl.h) {
+      const k = reduce ? 0 : 1 - smooth(0.12, 0.96, cp);
+      reelBox.style.setProperty('--k', k.toFixed(4));
+      reelBox.classList.toggle('on', cp > 0.8);
+    }
     cover.style.visibility = vis ? 'visible' : 'hidden';
     if (vis) {
       heroIn.style.transform = `translate3d(0,${(-cp * vh * 0.08).toFixed(1)}px,0) scale(${(1 - cp * 0.06).toFixed(4)})`;
@@ -573,7 +596,7 @@ function frame(now) {
     if (mood !== moodState) { moodState = mood; sound.setMood(mood); }
   }
   const hy = y + 36;
-  ['about', 'services'].forEach(id => { const g = geo[id]; if (g && hy >= g.top && hy < g.top + g.h) dark = true; });
+  ['reel', 'about', 'services'].forEach(id => { const g = geo[id]; if (g && hy >= g.top && hy < g.top + g.h) dark = true; });
   if (menu.classList.contains('open')) dark = true; // menyu foni qorong'i
   if (dark !== darkState) { darkState = dark; topBar.classList.toggle('on-dark', dark); }
 
@@ -615,6 +638,7 @@ document.addEventListener('click', e => {
 });
 function applyLang() {
   document.documentElement.lang = lang;
+  $('#reelNo').textContent = `${REEL.dur} ${T().sec}`;
   $$('[data-i]').forEach(el => { const v = T()[el.dataset.i]; if (typeof v === 'string') el.textContent = v; });
   $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   sndVol.setAttribute('aria-label', T().volume);

@@ -38,7 +38,7 @@ export function buildDive({ renderer, onReady }) {
   const tHall = tex('assets/img/arch-hall.webp');
 
   const scene = new Scene();
-  scene.background = new Color('#0d0f16');
+  scene.background = new Color('#0b1512');
   const camera = new PerspectiveCamera(54, 1, 0.03, 60);
 
   /* ---------- yo'lak: foto-proyeksiya qilingan quti ---------- */
@@ -163,7 +163,8 @@ export function buildDive({ renderer, onReady }) {
     const a = smoother(0, 0.3, dp), b = smooth(0.3, 0.92, dp);
     const zA = MathUtils.lerp(START.z, GATE_Z - 0.4, a);
     const zEnd = -d * 0.86;
-    const z = dp < 0.3 ? zA : MathUtils.lerp(GATE_Z - 0.4, zEnd, b * (0.75 + 0.25 * b));
+    let z = dp < 0.3 ? zA : MathUtils.lerp(GATE_Z - 0.4, zEnd, b * (0.75 + 0.25 * b));
+    z = MathUtils.lerp(z, -d * 0.985, smooth(0.8, 1, dp)); // oxirida girdob butun ekranni egallaydi
     const y = MathUtils.lerp(START.y, 0.02, smooth(0.05, 0.34, dp));
     camera.position.set(mx * 0.12 * (1 - b), y - my * 0.07 * (1 - b), z);
     camera.lookAt(mx * 0.06 * (1 - b), y - my * 0.04 * (1 - b), z - 10);
@@ -174,11 +175,11 @@ export function buildDive({ renderer, onReady }) {
     S.speed = Math.abs(z - lastZ) / Math.max(dt, 1e-3); lastZ = z; S.z = z;
     // portal: eshikka yaqinlashganda yorug'lik kuchayadi
     S.glow = smooth(0.55, 0.97, dp);
-    S.flash = smooth(0.9, 1.0, dp);
+    S.flash = smooth(0.955, 1.0, dp);
     hallMat.uniforms.uGlow.value = S.glow;
     hallMat.uniforms.uTime.value = time;
     portalMat.uniforms.uTime.value = time;
-    portalMat.uniforms.uPow.value = 0.8 + S.glow * 0.1;
+    portalMat.uniforms.uPow.value = 0.8 + S.glow * 0.1 - smooth(0.76, 0.95, dp) * 0.38; // yaqinda oqarib ketmasin
     moonMat.uniforms.uTime.value = time;
     snowMat.uniforms.uTime.value = time;
     snowMat.uniforms.uFade.value = 1 - smooth(0.26, 0.4, dp);

@@ -8,9 +8,10 @@ Sayt: https://aartfoliozeroone.github.io/aartfolio/
 
 1. **Kirish (loader)**: siyoh samuray uzoqdan uchib keladi, katana o'ynatadi, zarba beradi va sahifa katana uchi o'tgan chiziqdan o'zi kesilib ochiladi. Bosilsa yoki aylantirilsa darrov kesadi.
 2. **Bosh sahifa**: mo'yqalamda chizilib chiqadigan siyoh panda; tosh ustida bambuk yeydi, ko'zi va boshi kursorga (telefonda barmoqqa) ergashadi.
+   **Showreel** (`media/reel.mp4`, telefonda `reel-s.mp4`): 24 soniya, 12 ta ishning hammasidan kadr. Panda ustiga kattalashib chiqadi, ovozsiz aylanadi; bosilsa boshidan ovoz bilan ochiladi. Musiqasi kod bilan yasalgan (taiko, torli cholg'u), begona musiqa yo'q.
 3. **Men haqimda**: portret videosi (chapga va o'ngga qaraydi, yengil tabassum), matn so'zma-so'z ochiladi.
 4. **AI'dan so'rang**: siyoh bilan chizilgan figuralar, boshlari AI logolari. Hover qilinganda logo o'z rangiga kiradi, bosilganda o'sha AI ochiladi.
-5. **Ishlar**: oy-darvoza (daraxtlar shamolda qimirlaydi) → yo'lak bo'ylab parvoz va bitta to'liq aylanish → eshikdagi yashil girdob → spiral ichida ishlar (Three.js).
+5. **Ishlar**: oy-darvoza (daraxtlar shamolda qimirlaydi) → siyoh rangli yo'lak bo'ylab parvoz va bitta to'liq aylanish → eshikdagi yashil girdob → spiral ichida ishlar (Three.js).
 6. **Xizmatlar**: skroll bilan ochiladigan yig'ma parda. **Qanday ishlayman**: 想 生 剪. **Paketlar**: bir xil bo'yli uchta karta, har birida shu turdagi ishdan kadr (`assets/img/plan-1..3.webp`).
 7. **Aloqa**: pastda chapdan o'ngga chiziladigan va keyin jonlanadigan siyoh surati.
 
@@ -96,6 +97,6 @@ Agar tashqi fayl ochilmasa, pleyer avtomatik ravishda saytdagi prevyu videoga qa
 
 ## Rasmlar va litsenziyalar
 
-- Saroy darvozalari (`assets/img/arch-*.webp`) va siyoh figuralar (`assets/img/fig-*.webp`) Figma AI'da generatsiya qilingan. Darvozalardagi eshik teshiklari shaffof qilib kesilgan.
+- Saroy darvozalari (`assets/img/arch-*.webp`) va siyoh figuralar (`assets/img/fig-*.webp`) Figma AI'da generatsiya qilingan. Darvozalardagi eshik teshiklari shaffof qilib kesilgan, rangi siyoh-yashilga o'tkazilgan.
 - AI logolari: [LobeHub Icons](https://github.com/lobehub/lobe-icons), MIT litsenziyasi (`assets/logos/NOTICE.md`). Logolar o'z egalarining tovar belgilari.
 - [three.js](https://threejs.org) va [Lenis](https://github.com/darkroomengineering/lenis), MIT litsenziyasi.
